@@ -35,12 +35,29 @@ module.exports = async function seroma() {
     check('two taps log a side and a level once (a quick second tap is ignored)', e.length === 1 && e[0].ev === 'seromaL' && e[0].b === 3 && await p.isVisible('#actions'));
     await pick(p, 'seromaR', 0); e = await entries(p);
     check('"None" is stored as level 0, not as missing', e.length === 2 && e.find(x => x.ev === 'seromaR').b === 0);
-    check('Last time shows both sides', /Seroma left · 3 Medium/.test(await p.textContent('#recent')) && /Seroma right · 0 None/.test(await p.textContent('#recent')));
+    check('Last time shows both sides', /Seroma left3 Medium/.test(await p.textContent('#recent')) && /Seroma right0 None/.test(await p.textContent('#recent')));
     await pick(p, 'seromaL', 1); await p.click('#toastUndo'); await wait(200);
     check('Undo removes it', (await entries(p)).length === 2);
     await p.click('.act-sero');
     check('the last level on each side is marked', await p.$$eval('.s-btn.is-last', b => b.map(x => x.dataset.side + x.dataset.level).join()) === 'seromaR0,seromaL3');
     await p.click('#seroCancel');
+    // Left and right must match line for line, whatever they say and however narrow the phone
+    const T1 = Date.now(), uneven = [[], [['seromaR', 3, 2.2 * DAY]], [['seromaL', 0, 6e4], ['seromaR', 3, 9.98 * 36e5]], [['seromaL', 3, 40 * DAY], ['seromaL', 3, 38.8 * DAY], ['seromaR', 0, 5e3]], [['seromaL', 4, 3 * DAY], ['seromaL', 1, 1e4], ['seromaR', 3, DAY], ['seromaR', 3, 1e4]]];
+    const bad = [], m = await page(); await m.goto(url); await m.evaluate(() => localStorage.setItem('gl.seen', 'true'));
+    const level = async (what, sel, pairs) => { const g = await m.$$eval(sel, (els, w) => els.map(e => { const r = e.getBoundingClientRect(); return [r.top, r.height, r.width, e.scrollWidth > e.clientWidth + 1 ? 1 : 0].map(Math.round).join(); }), 0);
+      for (const [x, y] of pairs(g.length)) if (g[x] !== g[y] || g[x].endsWith(',1')) bad.push(`${what} ${g[x]} / ${g[y]}`); };
+    for (const width of [320, 344, 360, 375, 390, 412, 430]) { await m.setViewportSize({ width, height: 800 });
+      for (const [k, set] of uneven.entries()) {
+        await m.evaluate(l => { localStorage.setItem('gl.snapshot', JSON.stringify(l)); localStorage.setItem('gl.ui', '{}'); }, [{ id: 'x', ts: T1 - 9 * DAY, ev: 'imodium', b: null }, ...set.map(([ev, b, back], i) => ({ id: 's' + i, ts: T1 - back, ev, b }))].sort((x, y) => x.ts - y.ts));
+        await m.reload(); await m.waitForSelector('.act-sero'); await m.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' }).catch(() => {}); await wait(120);
+        for (const x of await m.$$eval('.kpi > *', els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent))) bad.push(`tile ${width}/${k} cut off: ${x}`);
+        await m.evaluate(() => document.querySelector('.act-sero').click()); await wait(60);
+        for (const part of ['', ' b', ' small']) await level(`picker ${width}/${k}${part}`, `#seroPicker .sero-side${part}`, () => [[0, 1]]);
+        await level(`keys ${width}/${k}`, '.s-btn', n => Array.from({ length: n / 2 }, (_, i) => [2 * i, 2 * i + 1]));
+        if (set.length) { await m.evaluate(() => document.querySelector('[data-tab=trends]').click()); await wait(60);
+          for (const part of ['', ' b', ' i', ' strong']) await level(`details ${width}/${k}${part}`, `.sero-card .sero-side${part}`, () => [[0, 1]]); }
+      } }
+    check('left and right line up exactly at 7 phone widths, in the picker and on Details, and no tile is cut off', bad.length === 0, bad.slice(0, 4).join(' | '));
 
     console.log('Seroma: history');
     await p.click('.act-imod'); await p.click('[data-tab=history]'); await p.click('#histFilter [data-f=seroma]'); await wait(200);
@@ -55,12 +72,12 @@ module.exports = async function seroma() {
     const old = []; for (let k = 20; k >= 1; k--) { old.push({ id: `p${k}`, ts: day(k), ev: 'poop', b: 1 + k % 7 }, { id: `v${k}`, ts: day(k, 12), ev: k % 2 ? 'vomit' : 'gasx', b: null }, { id: `m${k}`, ts: day(k, 15), ev: k % 3 ? 'imodium' : 'miralax', b: null }); }
     const want = JSON.stringify(old.map(x => ({ ...x, ev: x.ev === 'miralax' ? 'imodium' : x.ev })));
     const o = await page(); await seed(o, url, old);
-    const kpis = await o.textContent('#kpis'), dyk = await o.textContent('#dyk');
+    const gutKpis = () => o.$$eval('.kpi:not(.kpi-sero)', k => k.map(x => x.textContent).join('|')), kpis = await gutKpis(), dyk = await o.textContent('#dyk');
     await o.click('[data-tab=trends]'); const cards = await o.$$eval('#trends .card', c => c.map(x => x.textContent));
     check('Details has no seroma card until it is used', !(await o.$('.sero-card')) && cards.length >= 6);
     await o.click('[data-tab=home]'); await pick(o, 'seromaL', 2);
     check('every old entry is still there, unchanged', JSON.stringify((await entries(o)).filter(x => x.ev !== 'seromaL')) === want);
-    check('poop numbers and patterns ignore seroma', (await o.textContent('#kpis')) === kpis && (await o.textContent('#dyk')) === dyk);
+    check('poop numbers and patterns ignore seroma', (await gutKpis()) === kpis && /so far0dleft, began today/.test(await o.textContent('.kpi-sero')) && (await o.textContent('#dyk')) === dyk);
     await o.click('[data-tab=trends]');
     check('the old charts are the same as before', JSON.stringify(await o.$$eval('#trends .card:not(.sero-card)', c => c.map(x => x.textContent))) === JSON.stringify(cards));
 
@@ -68,11 +85,11 @@ module.exports = async function seroma() {
     const t = await page(), list = [];
     [4, 4, 3, 3, 2, 2, 1, 1].forEach((b, i) => list.push({ id: 'l' + i, ts: day(9 - i), ev: 'seromaL', b })); [1, 1, 2, 2, 3, 3].forEach((b, i) => list.push({ id: 'r' + i, ts: day(7 - i, 10), ev: 'seromaR', b }));
     await seed(t, url, list.sort((a, b) => a.ts - b.ts)); await t.click('[data-tab=trends]'); await wait(300);
-    const verdict = side => t.textContent(`.sero-card[data-side=${side}] .sero-verdict`);
-    check('each side has its own verdict', /Getting smaller/.test(await verdict('Left')) && /Getting bigger/.test(await verdict('Right')));
-    check('each side has its own chart, one dot per entry', (await t.$$('.sero-card[data-side=Left] .sero-dot')).length === 8 && (await t.$$('.sero-card[data-side=Right] .sero-dot')).length === 6);
+    const verdict = side => t.textContent(`.sero-verdict[data-side=${side}]`);
+    check('each side has its own verdict', /Getting\s*smaller/.test(await verdict('Left')) && /Getting\s*bigger/.test(await verdict('Right')));
+    check('each side has its own chart, one dot per entry', (await t.$$('.sero-part[data-side=Left] .sero-dot')).length === 8 && (await t.$$('.sero-part[data-side=Right] .sero-dot')).length === 6);
     await t.evaluate(() => { const l = JSON.parse(localStorage.getItem('gl.snapshot')).map(e => ({ ...e, ts: e.ts - 60 * 864e5 })); localStorage.setItem('gl.snapshot', JSON.stringify(l)); }); await t.reload(); await wait(500);
-    check('an empty period says so and still shows the latest level', /None logged in this period/.test(await t.textContent('.sero-card[data-side=Left]')) && /1 Slight/.test(await t.textContent('.sero-card[data-side=Left]')));
+    check('an empty period says so and still shows the latest level', /None logged in this period/.test(await t.textContent('.sero-part[data-side=Left]')) && /1 Slight/.test(await t.textContent('.sero-part[data-side=Left]')));
 
     console.log('Seroma: Google Sheet and two phones');
     const sheet = fakeSheet(), link = () => `${url}#gsheet=${encodeURIComponent(WEB)}&key=${sheet.key}`;

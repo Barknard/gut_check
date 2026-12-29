@@ -36,6 +36,30 @@ module.exports = async function unit() {
   check('one day of entries gives no trend yet', dir([[1, 3, 4]]) === null && dir([]) === null);
   check('a day with many entries counts as one day', seroTrend(log([[4, 4, 4, 4, 0], 2])).from === 3.2);
 
+  console.log('Seroma tile');
+  const tz = process.env.TZ; process.env.TZ = 'America/New_York'; // has daylight saving
+  const tileSrc = src.slice(src.indexOf('const STALE_DAYS'), src.indexOf('/* ---------- end seroma tile'));
+  const { span, tile, back } = eval(`(() => { const DAY = 864e5, startOfDay = ts => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); },
+    shortDay = ts => new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); ${tileSrc}; return { span: seroSpan, tile: seroTile, back: threeMonthsBefore }; })()`);
+  const at = (y, m, d, h = 12, min = 0) => new Date(y, m - 1, d, h, min).getTime(), list = (...a) => a.map(([ts, b]) => ({ ts, b }));
+  const show = (l, r, now) => { const x = tile(span(l, now), span(r, now), now); return `${x.label}|${x.val}|${x.sub}`; }, JAN = at(2026, 1, 20);
+  check('nothing logged, or only "None"', show([], [], JAN) === 'Seroma|–|none logged' && show(list([at(2026, 1, 5), 0]), [], JAN) === 'Seroma|–|none logged');
+  check('a current one counts from its first day', show(list([at(2026, 1, 8), 1], [at(2026, 1, 15), 3]), [], JAN) === 'Seroma so far|12d|left, since Jan 8');
+  check('it begins at 0 and turns over at midnight, not after 24 hours', show([], list([at(2026, 1, 8, 23, 50), 2]), at(2026, 1, 8, 23, 59)) === 'Seroma so far|0d|right, began today' && show([], list([at(2026, 1, 8, 23, 50), 2]), at(2026, 1, 9, 0, 1)).includes('|1d|'));
+  check('both sides show, with the longer one large', show(list([at(2026, 1, 15), 1]), list([at(2026, 1, 13), 2]), JAN) === 'Seroma so far|7d|left 5d · right 7d');
+  check('level 0 ends it and starts the other count', show(list([at(2026, 1, 8), 2], [at(2026, 1, 17), 0], [at(2026, 1, 19), 0]), [], JAN) === 'Since seroma|3d|left, ended Jan 17' && show(list([at(2026, 1, 8), 2], [at(2026, 1, 20, 8), 0]), [], JAN) === 'Since seroma|0d|left, ended today');
+  check('one side over, the other still going: the current one shows', show(list([at(2026, 1, 8), 2], [at(2026, 1, 17), 0]), list([at(2026, 1, 16), 1]), JAN) === 'Seroma so far|4d|right, since Jan 16');
+  check('if it comes back, the count starts again', show(list([at(2026, 1, 1), 2], [at(2026, 1, 5), 0], [at(2026, 1, 18), 1]), [], JAN).includes('|2d|left, since Jan 18'));
+  check('deleting or editing the "None" entry makes it current again', show(list([at(2026, 1, 15), 2]), [], JAN).includes('so far|5d') && show(list([at(2026, 1, 15), 2], [at(2026, 1, 17), 1]), [], JAN).includes('so far|5d'));
+  check('7 days without an entry still counts, 8 days stops at the last one', show(list([at(2026, 1, 10), 2], [at(2026, 1, 13), 2]), [], JAN).includes('|10d|') && show(list([at(2026, 1, 9), 2], [at(2026, 1, 12), 2]), [], JAN) === 'Seroma so far|3d|left, as of Jan 12');
+  check('one side fresh, one not: says which to check', show(list([at(2026, 1, 1), 2]), list([at(2026, 1, 18), 2]), JAN) === 'Seroma so far|2d|right · check left');
+  check('clock changes do not shift the days (March and November)', show(list([at(2026, 3, 5, 0, 30), 1], [at(2026, 3, 9), 1]), [], at(2026, 3, 10, 0, 10)).includes('|5d|') && show(list([at(2026, 10, 30, 23, 30), 1], [at(2026, 11, 2), 1]), [], at(2026, 11, 3, 23, 50)).includes('|4d|'));
+  const ended = d => show(list([at(2025, 9, 1), 2], [d, 0]), [], JAN);
+  check('3 months back is the limit', ended(at(2025, 10, 20, 0, 5)) === 'Since seroma|92d|left, ended Oct 20' && ended(at(2025, 10, 19, 23, 55)) === 'Seroma|–|none in 3 months' && show(list([at(2025, 10, 1), 3]), [], JAN) === 'Seroma|–|none in 3 months');
+  check('3 months before May 31 is the end of February', back(at(2026, 5, 31)) === at(2026, 2, 28, 0));
+  check('a longer current one keeps its real length', show(list([at(2025, 9, 1), 2], [at(2026, 1, 19), 1]), [], JAN).includes('so far|141d'));
+  if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+
   console.log('Release');
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const v = sw.match(/const VERSION = '(\w+)'/)[1];

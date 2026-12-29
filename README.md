@@ -2,11 +2,13 @@
 
 A tiny, phone-first tracker for bowel movements (Bristol stool scale 1–7), **vomiting**, **Imodium**, **Gas-X** and **seroma swelling** (left and right).
 
-- **Log tab:** three KPIs (poops/day, average stool type, time between poops) and five big buttons.
+- **Log tab:** four KPIs (poops/day, average stool type, time between poops, seroma) and five big buttons.
   Tap **Poop** to pick a Bristol type (with a "15m / 30m / 1h ago" option), or tap Vomit or a medicine to log it instantly.
   Every log shows an **Undo** toast.
   Tap **Seroma**, then a level on the left or right side: 0 None, 1 Slight (can feel it, can't see it), 2 Small (can just see it), 3 Medium (easy to see), 4 Large (very full or tight).
-  This is the app's own plain scale, not a medical one. Left and right are the person's own, drawn as in a mirror.
+  This is the app's own plain scale, not a medical one. Left and right are the person's own, drawn as in a mirror. Each side of the drawing grows with its level.
+  The seroma KPI shows how many days the current one has lasted (a side is active from its first level above 0 until 0 None is logged), or how many days since the last one ended.
+  If an active side hasn't been logged for more than 7 days the count stops at its last entry and shows that date. Nothing older than 3 months is shown.
 - **History tab:** every entry, grouped by day. Tap a row to change its time or type; tap the trash icon twice to delete it (with Undo).
 - **Did you know?** After a week of logging, the Log tab shows the most statistically significant pattern in all the data. Examples: "Stools are firmer in the 24 hours after Imodium: average type 2.8 vs 6.2", or that vomiting is more common on days with a certain medicine.
   - Each candidate pattern gets a proper test: Mann-Whitney U, Welch t, Fisher exact, chi-square, or a regression slope.

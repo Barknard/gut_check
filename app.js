@@ -42,7 +42,7 @@ const LEVELS = [
 const hasLevel = e => isSero(e) && LEVELS[e.b] !== undefined;
 const MEDS = ['imodium', 'gasx'];
 const STRIP = [['vomit', 'V'], ['imodium', 'Im'], ['gasx', 'Gx']]; // event rows under the charts
-const EMOJI = { poop: '💩', vomit: '🤢', imodium: '💊', gasx: '🫧', seromaL: '💧', seromaR: '💧' };
+const EMOJI = { poop: '💩', vomit: '🤢', imodium: '💊', gasx: '🫧' };
 // vomit shares the chart with 3 other hues, so it is always drawn as a diamond (never color alone)
 const mark = (ev, cx, cy, r, attrs = '') => ev === 'vomit'
   ? `<path d="M${cx} ${cy-r*1.25} l${r*1.25} ${r*1.25} l-${r*1.25} ${r*1.25} l-${r*1.25} -${r*1.25} z" fill="${EV[ev].color}" ${attrs}/>`
@@ -129,26 +129,24 @@ const BICON = [null,
     <path class="wave" d="M18 36 q5 -3 10 0 t10 0 M44 37 q5 -3 10 0 t10 0" stroke="#c8995f" stroke-width="2" fill="none" stroke-linecap="round"/>
     ${[[22,10],[40,4],[58,12]].map(([x,y], k) => `<path class="drop" style="--k:${k}" d="M${x} ${y} c-4 6 -5 10 0 11 c5 -1 4 -5 0 -11 z" fill="#a0743f"/>`).join('')}</svg>`,
 ];
-// Seroma art. The body is a plain outline seen as in a mirror, so HER left is on the left of the screen.
-// A drop on a side grows with its level (an empty one means none); `null` leaves that side blank.
-const DROP = 'M22 3 C14 15 7 22 7 31 a15 15 0 0 0 30 0 C37 22 30 15 22 3 Z';
-const SPOT = [.44, .44, .56, .68, .8]; // size of the drop at each level
-const spot = (side, cx, b) => `<g class="spot" data-side="${side}" transform="translate(${cx} 58)"><g class="spot-in" style="--s:${b == null ? 0 : SPOT[b]}">
-    <path d="${DROP}" transform="translate(-22 -26)" fill="${b === 0 ? 'none' : '#c77ddb'}" stroke="#e6b8f2" stroke-width="${b === 0 ? 5 : 2.5}" stroke-linejoin="round"/></g>
-    <circle class="spot-ring" r="22" fill="none" stroke="#e6b8f2" stroke-width="2" opacity="0"/></g>`;
+// Seroma art: a plain chest drawing seen as in a mirror, so HER left is on the left of the screen.
+// Each breast is drawn on its own. With the level it grows and takes on color; `null` (not logged) stays plain gray.
+const BREAST = 'M-14 -12 C-19 -3 -19 8 -13 14 C-6 20 7 20 13 13 C17 8 17 1 14 -4';
+const GROW = [.7, .8, .9, 1.01, 1.12], TINT = [0, .4, .6, .8, 1]; // size and color at each level
+const breast = b => `<g class="spot-in" style="--s:${GROW[b ?? 0]};--t:${TINT[b ?? 0]}">
+    <path d="${BREAST} C8 -13 -4 -18 -14 -12 Z" fill="#4b4b46"/><path class="spot-tint" d="${BREAST} C8 -13 -4 -18 -14 -12 Z" fill="#c77ddb"/>
+    <path class="spot-line" d="${BREAST}" fill="none" stroke="${b == null ? '#a5aab2' : '#f0e6f3'}" stroke-width="3" stroke-linecap="round"/></g>`;
+const spot = (side, cx, flip, b) => `<g class="spot" data-side="${side}" transform="translate(${cx} 58) scale(${flip} 1)">
+    <circle class="spot-ring" r="22" fill="none" stroke="#e6b8f2" stroke-width="2" opacity="0"/>${breast(b)}</g>`;
 const body = (l, r) => `<svg viewBox="0 0 120 90" aria-hidden="true">
-    <path class="body-line" d="M49 3 C49 14 48 19 39 22 C25 26 15 30 12 45 L7 88 H113 L108 45 C105 30 95 26 81 22 C72 19 71 14 71 3" fill="#3a3a36" stroke="#dfe3e8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-    <path d="M20 54 C22 66 22 78 21 88 M100 54 C98 66 98 78 99 88 M41 29 C47 33 53 33 57 31 M79 29 C73 33 67 33 63 31" fill="none" stroke="#8d96a1" stroke-width="2.4" stroke-linecap="round"/>
-    ${spot('seromaL', 37, l)}${spot('seromaR', 83, r)}</svg>`;
+    <path d="M49 3 C49 14 48 19 39 22 C25 26 15 30 12 45 L7 88 H113 L108 45 C105 30 95 26 81 22 C72 19 71 14 71 3" fill="#3a3a36" stroke="#dfe3e8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M18 56 C20 66 20 78 19 88 M102 56 C100 66 100 78 101 88 M41 29 C47 33 53 33 57 31 M79 29 C73 33 67 33 63 31" fill="none" stroke="#8d96a1" stroke-width="2.4" stroke-linecap="round"/>
+    ${spot('seromaL', 39, 1, l)}${spot('seromaR', 81, -1, r)}</svg>`;
 const bodyFor = e => body(e.ev === 'seromaL' ? e.b : null, e.ev === 'seromaR' ? e.b : null);
-// a drop that fills up: empty for none, full for large
-const DROP_TOP = [0, 37, 30, 21, -4];
-const LICON = LEVELS.map((_, i) => `<svg viewBox="0 0 44 48" aria-hidden="true"><clipPath id="drop${i}"><path d="${DROP}"/></clipPath>
-    <path d="${DROP}" fill="#2c2c29"/>
-    ${i ? `<g clip-path="url(#drop${i})"><g class="water" style="--k:${i}"><path d="M-8 ${DROP_TOP[i]} q7.5 -4 15 0 t15 0 t15 0 t15 0 V60 H-8 Z" fill="#c77ddb"/><path class="wave" d="M-8 ${DROP_TOP[i]} q7.5 -4 15 0 t15 0 t15 0 t15 0" fill="none" stroke="#f0d3f7" stroke-width="2"/></g></g>` : ''}
-    <path d="${DROP}" fill="none" stroke="#e6b8f2" stroke-width="2.6" stroke-linejoin="round"/></svg>`);
-// the button: the outline with one drop beside it, so it favors neither side
-ICON.seroma = body(null, null).replace('</svg>', `<g class="spot-in" style="--s:1"><path d="${DROP}" transform="translate(80 36)" fill="#c77ddb" stroke="#1c1c1a" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/><path d="M90 66 q0 7 6 10" fill="none" stroke="#f0d3f7" stroke-width="3" stroke-linecap="round"/></g></svg>`);
+// beside each level: one breast at that size, with a dashed line for the size at level 0
+const LICON = LEVELS.map((_, i) => `<svg viewBox="-23 -21 46 43" aria-hidden="true"><g class="swell" style="--k:${i}">${breast(i)}</g>
+    ${i ? `<path d="${BREAST}" transform="scale(${GROW[0]})" fill="none" stroke="#1a1a19" stroke-width="2.4" stroke-dasharray="3 4" opacity=".75"/>` : ''}</svg>`);
+ICON.seroma = body(2, 2);
 const iconFor = e => e.ev === 'poop' && e.b ? BICON[e.b] : isSero(e) ? bodyFor(e) : ICON[e.ev];
 
 /* ---------- storage ----------
@@ -574,7 +572,41 @@ function countUp(el, from, to, dec) {
     node.nodeValue = (from + (to - from) * e).toFixed(dec); if (k < 1) requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
 }
+/* ---------- seroma tile: how long the current one has lasted, or how long since the last one ----------
+ * A side is active from its first level above 0 until 0 is logged for that side. Days are calendar days.
+ * If an active side hasn't been logged for more than a week, its count stops at the last entry: nobody has
+ * confirmed it since. Nothing older than 3 months is shown. */
+const STALE_DAYS = 7;
+const daysApart = (a, b) => Math.round((startOfDay(b) - startOfDay(a)) / DAY); // rounded, so clock changes don't matter
+function threeMonthsBefore(now) { const d = new Date(now), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - 3);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return startOfDay(d.getTime()); }
+function seroSpan(items, now) { // one side's entries with a level, oldest first
+  const v = items.filter(e => e.ts <= now); let start = null, end = null;
+  for (const e of v) { if (e.b > 0) { if (start === null || end !== null) { start = e.ts; end = null; } } else if (start !== null && end === null) end = e.ts; }
+  if (start === null) return null;
+  const last = v[v.length - 1].ts, limit = threeMonthsBefore(now);
+  if (end !== null) return end < limit ? { old: true } : { active: false, end, days: daysApart(end, now) };
+  if (last < limit) return { old: true };
+  const stale = daysApart(last, now) > STALE_DAYS;
+  return { active: true, start, last, stale, days: daysApart(start, stale ? last : now) };
+}
+function seroTile(left, right, now) { // left, right: from seroSpan
+  const sides = [['left', left], ['right', right]].filter(([, x]) => x), on = sides.filter(([, x]) => x.active), fresh = on.filter(([, x]) => !x.stale);
+  if (on.length) {
+    const [name, x] = (fresh.length ? fresh : on).reduce((a, b) => b[1].days > a[1].days ? b : a); // the longest one
+    const sub = on.length === 2 && fresh.length === 2 ? `left ${left.days}d · right ${right.days}d`
+      : x.stale ? `${name}, as of ${shortDay(x.last)}`
+      : on.length === 2 ? `${name} · check ${name === 'left' ? 'right' : 'left'}`
+      : `${name}, ${x.days ? `since ${shortDay(x.start)}` : 'began today'}`;
+    return { label: 'Seroma so far', val: `${x.days}d`, sub };
+  }
+  const done = sides.filter(([, x]) => !x.old).sort((a, b) => b[1].end - a[1].end)[0];
+  if (done) return { label: 'Since seroma', val: `${done[1].days}d`, sub: `${done[0]}, ended ${done[1].days ? shortDay(done[1].end) : 'today'}` };
+  return { label: 'Seroma', val: '–', sub: sides.length ? 'none in 3 months' : 'none logged' };
+}
+/* ---------- end seroma tile ---------- */
 function renderKpis(list) {
+  const sero = seroTile(...SIDES.map(ev => seroSpan(list.filter(e => e.ev === ev && hasLevel(e)), Date.now())), Date.now());
   list = gutOnly(list);
   const now = Date.now(), cur = windowStats(list, now - 7 * DAY, now), prev = windowStats(list, now - 14 * DAY, now - 7 * DAY);
   const lastPoop = [...list].reverse().find(e => e.ev === 'poop');
@@ -584,7 +616,8 @@ function renderKpis(list) {
   $('#kpis').innerHTML = `
     <div class="kpi"><div class="kpi-label">Per day</div><div class="kpi-val">${list.length ? cur.perDay.toFixed(1) : '–'}</div><div class="kpi-sub">${trend}</div></div>
     <div class="kpi"><div class="kpi-label">Avg type</div><div class="kpi-val">${isFinite(cur.type) ? cur.type.toFixed(1) : '–'}<small>/7</small></div><div class="kpi-sub">${isFinite(cur.type) ? typeLabel(cur.type) : 'Bristol scale'}</div></div>
-    <div class="kpi"><div class="kpi-label">Between</div><div class="kpi-val">${fmtDur(cur.gap)}</div><div class="kpi-sub">${lastPoop ? `last ${ago(lastPoop.ts)}` : 'avg gap'}</div></div>`;
+    <div class="kpi"><div class="kpi-label">Between</div><div class="kpi-val">${fmtDur(cur.gap)}</div><div class="kpi-sub">${lastPoop ? `last ${ago(lastPoop.ts)}` : 'avg gap'}</div></div>
+    <div class="kpi kpi-sero"><div class="kpi-label">${sero.label}</div><div class="kpi-val">${sero.val}</div><div class="kpi-sub">${sero.sub}</div></div>`;
   const vals = $$('#kpis .kpi-val'), shown = vals.map(v => v.textContent);
   if (kpiPrev) vals.forEach((v, k) => {
     if (shown[k] === kpiPrev[k]) return;
@@ -597,10 +630,11 @@ function renderRecent(list) {
   const last = ev => [...list].reverse().find(e => e.ev === ev);
   $('#recent').innerHTML = `<h3>Last time</h3><div class="lasts">${Object.keys(EV).map(ev => {
     const e = last(ev);
-    if (SIDES.includes(ev)) { // a side shows up here once it has been logged
-      if (!e) return '';
-      const step = seroStep(list, ev);
-      return `<div class="last"><b>${ago(e.ts)}</b>${EV[ev].label}${hasLevel(e) ? ` · ${e.b} ${LEVELS[e.b].name}` : ''}${step ? `<span class="last-step">${step}</span>` : ''}</div>`;
+    if (SIDES.includes(ev)) { // both sides show up together, once either has been logged
+      if (!list.some(isSero)) return '';
+      if (!e) return `<div class="last"><b>–</b>${EV[ev].label}</div>`;
+      const step = seroStep(list, ev, true);
+      return `<div class="last"><b>${ago(e.ts)}</b>${EV[ev].label}${hasLevel(e) ? `<span class="last-step">${e.b} ${LEVELS[e.b].name}${step ? ` · ${step}` : ''}</span>` : ''}</div>`;
     }
     return `<div class="last"><b>${e ? ago(e.ts) : '–'}</b>${EV[ev].label}${e && e.b ? ` · type ${e.b}` : ''}</div>`;
   }).join('')}</div>`;
@@ -618,7 +652,7 @@ function renderHistory(list) {
     return `<div class="day"><div class="day-head"><span>${fmtDay(g[0].ts)}</span><span>${p} poop${p === 1 ? '' : 's'}</span></div><div class="rows">${g.map(e => `
       <div class="row" data-id="${esc(e.id)}">
         <span class="row-ico">${iconFor(e)}</span>
-        <span class="row-main"><div class="row-title">${EV[e.ev].label}${isSero(e) ? (hasLevel(e) ? ` · ${e.b} of 4` : '') : e.b ? ` · Type ${e.b}` : ''}</div>
+        <span class="row-main"><div class="row-title">${EV[e.ev].label}${isSero(e) ? (hasLevel(e) ? ` · ${e.b}` : '') : e.b ? ` · Type ${e.b}` : ''}</div>
           ${isSero(e) ? `<div class="row-sub">${hasLevel(e) ? `${LEVELS[e.b].name} · ${LEVELS[e.b].desc}` : 'No level recorded'}</div>` : e.b ? `<div class="row-sub">${BRISTOL[e.b].name} · ${BRISTOL[e.b].group}</div>` : ''}</span>
         <button class="row-time" data-edit type="button" aria-label="Edit">${fmtTime(e.ts)}</button>
         <button class="row-del" data-del type="button" aria-label="Delete entry"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Z"/></svg></button>
@@ -811,16 +845,16 @@ function seroTrend(items) {
 }
 /* ---------- end seroma trend ---------- */
 const DIR = {
-  bigger:  { icon: '▲', title: 'Getting bigger' },
-  smaller: { icon: '▼', title: 'Getting smaller' },
-  same:    { icon: '=', title: 'About the same' },
+  bigger:  { icon: '▲', title: ['Getting', 'bigger'] },
+  smaller: { icon: '▼', title: ['Getting', 'smaller'] },
+  same:    { icon: '=', title: ['About', 'the same'] },
 };
 // the newest entry against the one before it
-function seroStep(list, ev) {
+function seroStep(list, ev, short = false) {
   const v = list.filter(e => e.ev === ev && hasLevel(e)).slice(-2);
   if (v.length < 2) return '';
   const [was, now] = v.map(e => e.b);
-  return now === was ? '= no change' : now > was ? `▲ bigger, was ${was}` : `▼ smaller, was ${was}`;
+  return now === was ? (short ? 'no change' : '= no change') : `${now > was ? '▲' : '▼'} ${short ? '' : now > was ? 'bigger, ' : 'smaller, '}was ${was}`;
 }
 const shortDay = ts => new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
 function chartSeroma(items, avg, from, to, side) {
@@ -836,26 +870,34 @@ function chartSeroma(items, avg, from, to, side) {
     s += `<circle class="sero-dot" cx="${cx}" cy="${cy}" r="4.5" fill="var(--sero)" stroke="var(--surface)" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="11" fill="transparent" data-tip="${esc(`${fmtDay(e.ts)} ${fmtTime(e.ts)}\n${side}: ${e.b} ${LEVELS[e.b].name}`)}"/>`; }
   return s + '</svg>';
 }
+// One card for both sides, laid out like the picker: her left on the left, her right on the right, the drawing between.
 function seromaCards(list) {
   const now = Date.now(), r = ui.range, both = SIDES.map(ev => list.filter(e => e.ev === ev && hasLevel(e)));
-  const shown = SIDES.filter((_, i) => both[i].length);
-  if (!shown.length) return '';
+  if (!both.some(l => l.length)) return '';
   // both sides share one time axis, so they can be compared
   const from = r ? startOfDay(addDays(now, -(r - 1))) : startOfDay(Math.min(...both.flat().map(e => e.ts)));
-  return shown.map((ev, i) => {
-    const all = both[SIDES.indexOf(ev)], items = all.filter(e => e.ts >= from && e.ts <= now), side = EV[ev].side, last = all[all.length - 1], step = seroStep(list, ev);
-    const head = `<div class="card sero-card" data-side="${side}"><div class="sero-head"><h3>Seroma · ${side}</h3><span class="sero-mini">${bodyFor(last)}</span></div>`;
-    const foot = i === shown.length - 1 ? `<p class="sub sero-foot">Each dot is one entry. This shows what was logged and isn't a diagnosis. Worth showing her surgeon.</p>` : '';
-    const newest = `<div class="stat"><b>${last.b} ${LEVELS[last.b].name}</b><span>latest, ${ago(last.ts)}${step ? `<br>${step}` : ''}</span></div>`;
-    if (!items.length) return `${head}<p class="sub">None logged in this period.</p><div class="statgrid">${newest}</div>${foot}</div>`;
-    const t = seroTrend(items), d = t.dir && DIR[t.dir], top = items.reduce((a, e) => e.b >= a.b ? e : a);
-    const span = k => k === 1 ? 'day' : `${k} days`;
-    return `${head}
-      <div class="sero-verdict" data-dir="${t.dir || 'none'}">${d ? `<span aria-hidden="true">${d.icon}</span>${d.title}` : 'No trend yet'}</div>
-      <p class="sub">${d ? `Average ${t.from.toFixed(1)} on the first ${span(t.k)} logged, ${t.to.toFixed(1)} on the last${t.k > 1 ? ` ${t.k}` : ''}.` : 'Log this side on another day to see if it is changing.'}</p>
-      ${chartSeroma(items, t.avg, from, now, side)}
-      <div class="statgrid">${newest}<div class="stat"><b>${top.b} ${LEVELS[top.b].name}</b><span>highest, ${shortDay(top.ts)}</span></div></div>${foot}</div>`;
-  }).join('');
+  const info = SIDES.map((ev, i) => {
+    const all = both[i], items = all.filter(e => e.ts >= from && e.ts <= now);
+    return { ev, side: EV[ev].side, last: all[all.length - 1], items, t: seroTrend(items), step: seroStep(list, ev) };
+  });
+  const col = ({ side, last, t }) => { // always the same lines, so the two sides line up
+    const d = DIR[t.dir], [a, b] = !last ? ['Not logged', 'yet'] : d ? d.title : ['No trend', 'yet'];
+    return `<div class="sero-side sero-verdict" data-side="${side}"><b>Your ${side.toLowerCase()}</b><i aria-hidden="true">${d ? d.icon : '–'}</i><strong>${a}<br>${b}</strong></div>`;
+  };
+  const part = ({ side, last, items, t, step }) => {
+    if (!last) return '';
+    const stat = (e, sub) => `<div class="stat"><b>${e.b} ${LEVELS[e.b].name}</b><span>${sub}</span></div>`;
+    const newest = stat(last, `latest, ${ago(last.ts)}${step ? `<br>${step}` : ''}`);
+    const open = `<div class="sero-part" data-side="${side}"><h4>${side}</h4>`;
+    if (!items.length) return `${open}<p class="sub">None logged in this period.</p><div class="statgrid">${newest}</div></div>`;
+    const top = items.reduce((a, e) => e.b >= a.b ? e : a);
+    return `${open}<p class="sub">${t.dir ? `Average ${t.from.toFixed(1)} on the first ${t.k === 1 ? 'day' : `${t.k} days`} logged, ${t.to.toFixed(1)} on the last${t.k > 1 ? ` ${t.k}` : ''}.` : 'Log this side on another day to see if it is changing.'}</p>
+      ${chartSeroma(items, t.avg, from, now, side)}<div class="statgrid">${newest}${stat(top, `highest, ${shortDay(top.ts)}`)}</div></div>`;
+  };
+  return `<div class="card sero-card"><h3>Seroma</h3>
+    <div class="sero-top">${col(info[0])}<div class="sero-body">${body(info[0].last?.b ?? null, info[1].last?.b ?? null)}</div>${col(info[1])}</div>
+    ${info.map(part).join('')}
+    <p class="sub sero-foot">Each dot is one entry. This shows what was logged and isn't a diagnosis. Worth showing her surgeon.</p></div>`;
 }
 
 function renderTrends(list) {
@@ -960,7 +1002,7 @@ function log(ev, b = null, ts = Date.now()) {
   queue({ op: 'add', e }); buzz();
   const btn = $(`.act[data-act="${SIDES.includes(ev) ? 'seroma' : ev}"]`); btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
   if (motionOK()) { const f = document.createElement('span'); f.className = 'float-ok'; f.textContent = '✓'; btn.appendChild(f); setTimeout(() => f.remove(), 950); }
-  toast(SIDES.includes(ev) ? `💧 ${EV[ev].side}: ${b} ${LEVELS[b].name} logged${ts < Date.now() - MIN ? ` at ${fmtTime(ts)}` : ''}` : ev === 'poop' ? `💩 Type ${b} logged${ts < Date.now() - MIN ? ` at ${fmtTime(ts)}` : ''}` : `${EMOJI[ev]} ${EV[ev].label} logged at ${fmtTime(ts)}`, () => queue({ op: 'del', id: e.id }));
+  toast(SIDES.includes(ev) ? `✓ ${EV[ev].side}: ${b} ${LEVELS[b].name} logged${ts < Date.now() - MIN ? ` at ${fmtTime(ts)}` : ''}` : ev === 'poop' ? `💩 Type ${b} logged${ts < Date.now() - MIN ? ` at ${fmtTime(ts)}` : ''}` : `${EMOJI[ev]} ${EV[ev].label} logged at ${fmtTime(ts)}`, () => queue({ op: 'del', id: e.id }));
 }
 let pickAgo = 0;
 function openPicker(id = 'picker') {
@@ -969,17 +1011,17 @@ function openPicker(id = 'picker') {
   else if (motionOK()) $$('.b-opt').forEach((o, i) => { o.style.setProperty('--d', `${120 + i * 70}ms`); o.style.removeProperty('--h'); plop(o); });
   $('#actions').hidden = true; $('#recent').hidden = true; $('#kpis').hidden = true; $('#dyk').classList.add('picking'); $('#banner').classList.add('picking'); $(`#${id}`).hidden = false; scrollTo(0, 0); buzz();
 }
-function drawSpot(ev, b) { // in the picker, so the drop swells or shrinks from where it was
+function drawSpot(ev, b) { // in the picker, so that side grows or shrinks from where it was
   const g = $(`#seroBody .spot[data-side="${ev}"] .spot-in`);
-  g.style.setProperty('--s', b == null ? 0 : SPOT[b]);
-  g.firstElementChild.setAttribute('fill', b === 0 ? 'none' : '#c77ddb');
+  g.style.setProperty('--s', GROW[b ?? 0]); g.style.setProperty('--t', TINT[b ?? 0]);
+  g.querySelector('.spot-line').setAttribute('stroke', b == null ? '#a5aab2' : '#f0e6f3');
 }
 // shows what was picked last time on each side, so today's can be judged against it
 function markLastLevels() {
   const list = entries();
   for (const ev of SIDES) {
     const last = list.filter(e => e.ev === ev && hasLevel(e)).pop();
-    $(`.sero-side[data-side="${ev}"] small`).textContent = last ? `${last.b} ${LEVELS[last.b].name}\n${ago(last.ts)}` : 'Not logged yet';
+    $(`.sero-side[data-side="${ev}"] small`).textContent = last ? `${last.b} ${LEVELS[last.b].name}\n${ago(last.ts)}` : 'Not logged\nyet'; // always two lines, so both sides line up
     drawSpot(ev, last ? last.b : null);
     $$(`.s-btn[data-side="${ev}"]`).forEach(b => {
       const on = !!last && last.b === +b.dataset.level;
