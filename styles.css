@@ -772,6 +772,7 @@ dialog[open] { animation: swing3d .55s var(--ease-spring); transform-origin: 50%
 .bristol-grid.mixing .b-row:not(.is-picked) .b-opt > * { opacity: .72; }
 .picker:not([hidden]) .b-add { animation: fade .45s ease-out both; animation-delay: var(--d, 200ms); }
 .pick-bar { position: sticky; bottom: calc(14px + var(--safe-b)); z-index: 5; margin: 0 0 16px; }
+.bristol-grid.chosen ~ .pick-bar { visibility: hidden; } /* already saved */
 .pick-bar .wz-next { display: block; width: 100%; min-height: 56px; font-size: 17px; }
 .pick-bar:not([hidden]) { animation: rise .4s var(--ease-out) both; }
 #pickSave:disabled, #editSave:disabled { filter: grayscale(1); opacity: .65; cursor: default; }
