@@ -3,7 +3,7 @@
  * - Versioned files (app.js?v=N, styles.css?v=N, icons): saved copy first, they never change.
  * - Anything on another site (GitHub, Google) is never touched.
  * VERSION must match the ?v= in index.html (the test suite checks this). */
-const VERSION = '19';
+const VERSION = '20';
 const CACHE = `gutcheck-${VERSION}`;
 const SHELL = [
   './', 'index.html', `styles.css?v=${VERSION}`, `app.js?v=${VERSION}`,

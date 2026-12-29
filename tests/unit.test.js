@@ -60,6 +60,23 @@ module.exports = async function unit() {
   check('a longer current one keeps its real length', show(list([at(2025, 9, 1), 2], [at(2026, 1, 19), 1]), [], JAN).includes('so far|141d'));
   if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
 
+  console.log('Several types in one poop');
+  const T = eval(`(() => { const BRISTOL = [null, ...['Hard lumps', 'Lumpy log', 'Cracked log', 'Smooth snake', 'Soft blobs', 'Mushy', 'Watery'].map(name => ({ name, desc: name + ' in words' }))], isSero = () => false, mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+    ${src.slice(src.indexOf('const typesOf'), src.indexOf('/* ---------- end several types'))} ${src.slice(src.indexOf('function describe'), src.indexOf('const csvCell'))}
+    return { packTypes, tidy, typeAvg, inBand, readTypes, describe, typeText }; })()`);
+  const J = JSON.stringify, mix = (...l) => ({ ev: 'poop', ...T.packTypes(l) });
+  check('one type is stored exactly as before, with no list', J(T.packTypes([4])) === '{"b":4,"bs":null}' && J(T.packTypes([])) === '{"b":null,"bs":null}');
+  check('several are sorted, without repeats, and the main type is a whole number near the middle', J(T.packTypes([6, 4, 6])) === '{"b":6,"bs":[4,6]}' && T.packTypes([4, 5]).b === 5 && T.packTypes([1, 6, 7]).b === 6 && T.packTypes([3, 4, 5]).b === 4 && T.packTypes([1, 7]).b === 7);
+  check('a mixed poop adds one number to the average: the middle of its types', T.typeAvg(mix(4, 6)) === 5 && T.typeAvg(mix(1, 7)) === 4 && T.typeAvg({ ev: 'poop', b: 3 }) === 3);
+  check('hard or loose if any part was', T.inBand(mix(2, 4), 1, 2) && !T.inBand(mix(3, 4), 1, 2) && T.inBand(mix(4, 7), 6, 7));
+  let bad = 0; for (let m = 1; m < 128; m++) { const l = [1, 2, 3, 4, 5, 6, 7].filter(b => m >> (b - 1) & 1);
+    for (const had of [false, true]) { const p = T.packTypes(l, had), back = T.readTypes(String(p.b), T.describe({ ev: 'poop', ...p })); if (J(back) !== J(p) || T.tidy({ ev: 'poop', ...p, bs: p.bs || [9] }).bs !== (p.bs || undefined)) bad++; } }
+  check('all 127 combinations survive being written to a row and read back', bad === 0, `${bad} failed`);
+  check('a type changed by hand in the Sheet wins over the old description', J(T.readTypes('3', 'Types 4 + 6: Smooth snake + Mushy')) === '{"b":3,"bs":null}');
+  check('a list typed by hand is read: "4, 6", "4 and 6", "Types 6+4"', ['4, 6', '4 and 6', 'Types 6+4', '4/6', '6 4'].every(c => J(T.readTypes(c, '')) === '{"b":6,"bs":[4,6]}'));
+  check('old cells read as they always did', J(['4', ' 7 ', 'Type 2', '', '0', '8', '44', '4.5', '4-6', 'n/a', undefined].map(c => T.readTypes(c, 'Like a sausage or snake, smooth and soft').b)) === '[4,7,2,null,null,null,null,null,null,null,null]');
+  check('a list that no longer fits its type is dropped', !('bs' in T.tidy({ ev: 'poop', b: 2, bs: [4, 6] })) && !('bs' in T.tidy({ ev: 'vomit', b: null, bs: [4, 6] })) && !('bs' in T.tidy({ ev: 'poop', b: 6, bs: 'x' })));
+
   console.log('Release');
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const v = sw.match(/const VERSION = '(\w+)'/)[1];

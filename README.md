@@ -5,11 +5,12 @@ A tiny, phone-first tracker for bowel movements (Bristol stool scale 1–7), **v
 - **Log tab:** four KPIs (poops/day, average stool type, time between poops, seroma) and five big buttons.
   Tap **Poop** to pick a Bristol type (with a "15m / 30m / 1h ago" option), or tap Vomit or a medicine to log it instantly.
   Every log shows an **Undo** toast.
+  **Several types in one poop:** tap the **+** beside a type, tap every other type that fits, then the green **Log types…** button. Logged one already? Tap **Add type** on the message that follows. It is still one poop everywhere.
   Tap **Seroma**, then a level on the left or right side: 0 None, 1 Slight (can feel it, can't see it), 2 Small (can just see it), 3 Medium (easy to see), 4 Large (very full or tight).
   This is the app's own plain scale, not a medical one. Left and right are the person's own, drawn as in a mirror. Each side of the drawing grows with its level.
   The seroma KPI shows how many days the current one has lasted (a side is active from its first level above 0 until 0 None is logged), or how many days since the last one ended.
   If an active side hasn't been logged for more than 7 days the count stops at its last entry and shows that date. Nothing older than 3 months is shown.
-- **History tab:** every entry, grouped by day. Tap a row to change its time or type; tap the trash icon twice to delete it (with Undo).
+- **History tab:** every entry, grouped by day. Tap a row to change its time or its type (one or more); tap the trash icon twice to delete it (with Undo).
 - **Did you know?** After a week of logging, the Log tab shows the most statistically significant pattern in all the data. Examples: "Stools are firmer in the 24 hours after Imodium: average type 2.8 vs 6.2", or that vomiting is more common on days with a certain medicine.
   - Each candidate pattern gets a proper test: Mann-Whitney U, Welch t, Fisher exact, chi-square, or a regression slope.
   - The p-values are Bonferroni-adjusted for the number of patterns checked. Only patterns that stay under 0.05 are shown as reliable; otherwise the strongest one is labelled "early sign".
@@ -44,6 +45,11 @@ All copies use the same columns:
 | id | timestamp | date | time | weekday | event | bristol_type | bristol_description |
 |---|---|---|---|---|---|---|---|
 | mwl…| 2026-11-18T08:12:00-05:00 | 2026-11-18 | 08:12 | Wed | Poop | 4 | Like a sausage or snake, smooth and soft |
+
+A poop with several types is one row. `bristol_description` lists them all, e.g. `Types 4 + 6: Smooth snake + Mushy`, and `bristol_type` holds the one closest to their average (the looser one on a tie), because older versions of the app only understand a single number there. A poop that had several types and now has one says `Only type 4: …`.
+
+- **Counting:** a mixed poop counts once in every total, gap and test. It adds the average of its types to every average (4 + 6 counts as 5). It is hard or loose if any part was. Only the Type mix chart shows it under each of its types.
+- **Phones on version 19 or older** see a mixed poop as its single `bristol_type`, and trim its description when they save to the Sheet, file or repository. A phone on version 20 or later that has the full entry puts the list back the next time it syncs.
 
 `event` is one of `Poop`, `Vomit`, `Imodium`, `Gas-X`, `Seroma left`, `Seroma right`. For seroma rows, `bristol_type` holds the swelling level (0 to 4) and `bristol_description` says so in words, e.g. `Swelling 2 of 4: Small (can just see it)`. The columns didn't change, so Sheets and scripts set up earlier keep working as they are. Entries logged before the rename say `MiraLAX` in old files and are read as Imodium.
 
@@ -107,6 +113,7 @@ The end-to-end tests simulate Google and the phone's file picker. They cover:
 - first visit, logging, undo and delete;
 - Google Sheet setup, two phones saving at once, going offline and coming back;
 - the phone file, "Did you know?", Excel export and re-import, and Reset;
+- several types in one poop: picking, adding later, editing, every number, two phones, a phone on an older version, files;
 - seroma: both sides, trends, two phones, old logs opened by the new version;
 - full storage, reduce motion, and opening with no internet;
 - that no page has script errors or security-policy violations.

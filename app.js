@@ -56,6 +56,25 @@ const BRISTOL = [null,
   { name: 'Mushy',        group: 'Loose', desc: 'Fluffy pieces with ragged edges, a mushy stool' },
   { name: 'Watery',       group: 'Loose', desc: 'Watery, no solid pieces, entirely liquid' },
 ];
+/* One poop can hold several types. `b` is always one whole type, because older versions of the app and Sheets set up
+ * earlier know nothing else; `bs` holds the full list, and only exists for poops that have (or once had) several.
+ * With several, `b` is the one closest to their average (the looser one on a tie). A poop always counts once. */
+const typesOf = e => e.bs || (e.b ? [e.b] : []);
+const typeAvg = e => mean(typesOf(e)); // what one poop adds to every average, so a mixed one weighs the same as any other
+const inBand = (e, lo, hi) => typesOf(e).some(b => b >= lo && b <= hi);
+const isMix = e => typesOf(e).length > 1;
+const mainType = bs => { const m = bs.reduce((s, b) => s + b, 0) / bs.length; return bs.reduce((a, b) => Math.abs(b - m) <= Math.abs(a - m) ? b : a); }; // bs: low to high
+const packTypes = (list, had) => { // -> the fields to store. `had`: the poop had several before, so say outright that it now has one
+  const bs = [...new Set(list)].sort((x, y) => x - y);
+  return !bs.length ? { b: null, bs: null } : { b: mainType(bs), bs: bs.length > 1 || had ? bs : null };
+};
+const tidy = e => { // drops a list that no longer belongs, e.g. after an older version changed the type
+  if ('bs' in e && !(e.ev === 'poop' && Array.isArray(e.bs) && e.bs.length && e.bs.every((b, i) => BRISTOL[b] && (!i || b > e.bs[i - 1])) && mainType(e.bs) === e.b)) delete e.bs;
+  return e;
+};
+const typeText = (e, cap = false) => `${cap ? 'Type' : 'type'}${isMix(e) ? 's' : ''} ${typesOf(e).join(' + ')}`;
+const typeNames = e => typesOf(e).map(b => BRISTOL[b].name).join(' + ');
+/* ---------- end several types ---------- */
 const BCOL = [null, '#e66767', '#b8605b', '#8a7570', '#6f6e69', '#6f86a8', '#4f86d0', '#5598e7'];
 const MIN = 60e3, HOUR = 36e5, DAY = 864e5;
 const K = { snap: 'gl.snapshot', pend: 'gl.pending', out: 'gl.outbox', tstat: 'gl.tstat', copy: 'gl.lastcopy', cfg: 'gl.cfg', ui: 'gl.ui' };
@@ -147,7 +166,11 @@ const bodyFor = e => body(e.ev === 'seromaL' ? e.b : null, e.ev === 'seromaR' ? 
 const LICON = LEVELS.map((_, i) => `<svg viewBox="-23 -21 46 43" aria-hidden="true"><g class="swell" style="--k:${i}">${breast(i)}</g>
     ${i ? `<path d="${BREAST}" transform="scale(${GROW[0]})" fill="none" stroke="#1a1a19" stroke-width="2.4" stroke-dasharray="3 4" opacity=".75"/>` : ''}</svg>`);
 ICON.seroma = body(2, 2);
-const iconFor = e => e.ev === 'poop' && e.b ? BICON[e.b] : isSero(e) ? bodyFor(e) : ICON[e.ev];
+// a mixed poop shows its types together: two on a diagonal, more in a small grid
+const mixIcon = bs => { const n = bs.length, inner = b => BICON[b].replace(/^<svg[^>]*>|<\/svg>$/g, ''), cols = n > 4 ? 3 : 2, w = 80 / cols, h = w * .6, rows = Math.ceil(n / cols);
+  const at = i => n === 2 ? [i * 28, i * 31, 52, 31] : [(i % cols) * w + (Math.floor(i / cols) === rows - 1 ? (rows * cols - n) * w / 2 : 0), 32 + (Math.floor(i / cols) - rows / 2) * (h + 4) + 2, w, h];
+  return `<svg viewBox="0 0 80 64" aria-hidden="true">${bs.map((b, i) => { const [x, y, ww, hh] = at(i); return `<svg x="${x}" y="${y}" width="${ww}" height="${hh}" viewBox="0 0 80 48">${inner(b)}</svg>`; }).join('')}</svg>`; };
+const iconFor = e => e.ev === 'poop' && e.b ? (isMix(e) ? mixIcon(e.bs) : BICON[e.b]) : isSero(e) ? bodyFor(e) : ICON[e.ev];
 
 /* ---------- storage ----------
  * `local` is the whole log as this phone knows it. It is always kept in browser storage, with a
@@ -204,7 +227,7 @@ function applyOps(list, ops) {
   for (const o of ops) {
     if (o.op === 'add') m.set(o.e.id, { ...o.e });
     else if (o.op === 'del') m.delete(o.id);
-    else if (o.op === 'edit') { const e = m.get(o.id); if (e) Object.assign(e, o.patch); }
+    else if (o.op === 'edit') { const e = m.get(o.id); if (e) tidy(Object.assign(e, o.patch)); }
   }
   return [...m.values()].sort((a, b) => a.ts - b.ts);
 }
@@ -231,9 +254,22 @@ const toRows = list => list.map(e => [e.id, isoLocal(e.ts), dayKey(e.ts), hm(e.t
   new Date(e.ts).toLocaleDateString('en-US', { weekday: 'short' }), EV[e.ev].csv, e.b ?? '', describe(e)]);
 // The columns are the same as before seroma was added, so an existing Google Sheet and its script keep working
 // as they are: for seroma rows the "bristol_type" column holds the swelling level and the description says so.
+// Likewise a poop with several types keeps one number in "bristol_type", and its description lists them all.
 function describe(e) {
   if (isSero(e)) return hasLevel(e) ? `Swelling ${e.b} of 4: ${LEVELS[e.b].name} (${LEVELS[e.b].desc.toLowerCase().replace('’', "'")})` : '';
-  return e.b ? BRISTOL[e.b].desc : '';
+  if (isMix(e)) return `Types ${e.bs.join(' + ')}: ${typeNames(e)}`;
+  return e.b ? (e.bs ? `Only type ${e.b}: ` : '') + BRISTOL[e.b].desc : '';
+}
+// Reads the type column and the description back. The column wins if someone changed it by hand in the Sheet.
+// It may also hold several, as in "4, 6" or "4 and 6".
+function readTypes(cell, desc) {
+  cell = String(cell ?? '').trim(); desc = String(desc ?? '').trim();
+  const nums = t => (t.match(/[1-7]/g) || []).map(Number);
+  const said = /^types [1-7]( \+ [1-7])+:/i.test(desc) ? nums(desc.split(':')[0]) : /^only type [1-7]:/i.test(desc) ? nums(desc.split(':')[0]) : null;
+  const had = !!said, list = said && packTypes(said, had);
+  if (/^(types?\s*)?[1-7](\s*(,|;|\/|\+|&|\band\b|\s)\s*[1-7])+$/i.test(cell)) return packTypes(nums(cell), had);
+  const n = parseInt(cell.replace(/\D/g, ''), 10), b = n >= 1 && n <= 7 ? n : null;
+  return list && (list.b === b || cell === '') ? list : { b, bs: null };
 }
 const csvCell = v => { v = String(v ?? ''); return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
 const toCSV = list => [CSV_HEAD, ...toRows(list)].map(r => r.map(csvCell).join(',')).join('\n') + '\n';
@@ -288,8 +324,8 @@ function rowsToEntries(rows) {
       out.push({ id: iId >= 0 && r[iId] ? String(r[iId]).trim() : newId() + out.length, ts, ev, b: lv });
       continue;
     }
-    const b = ev === 'poop' && iB >= 0 ? parseInt(String(r[iB]).replace(/\D/g, ''), 10) : NaN;
-    out.push({ id: iId >= 0 && r[iId] ? String(r[iId]).trim() : newId() + out.length, ts, ev, b: b >= 1 && b <= 7 ? b : null });
+    const t = ev === 'poop' ? readTypes(iB >= 0 ? r[iB] : '', iDesc >= 0 ? r[iDesc] : '') : { b: null };
+    out.push({ id: iId >= 0 && r[iId] ? String(r[iId]).trim() : newId() + out.length, ts, ev, b: t.b, ...(t.bs ? { bs: t.bs } : {}) });
   }
   return out;
 }
@@ -341,7 +377,7 @@ function commitMsg(ops) {
   if (!ops.length) return 'Gut Check: copy entries from this phone';
   if (ops.length > 1) return `Gut Check: ${ops.length} changes`;
   const o = ops[0];
-  if (o.op === 'add') return `Log ${EV[o.e.ev].label}${hasLevel(o.e) ? ` (${o.e.b} of 4)` : o.e.b ? ` (type ${o.e.b})` : ''} ${dayKey(o.e.ts)} ${hm(o.e.ts)}`;
+  if (o.op === 'add') return `Log ${EV[o.e.ev].label}${hasLevel(o.e) ? ` (${o.e.b} of 4)` : o.e.b ? ` (${typeText(o.e)})` : ''} ${dayKey(o.e.ts)} ${hm(o.e.ts)}`;
   return o.op === 'del' ? 'Remove an entry' : 'Edit an entry';
 }
 
@@ -445,7 +481,7 @@ function parseConnLink(text) {
   if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) return null; // only ever send the log to Google Apps Script
   return { url, key: k[1] };
 }
-const same = (a, b) => Math.floor(a.ts / 1000) === Math.floor(b.ts / 1000) && a.ev === b.ev && (a.b ?? null) === (b.b ?? null); // level 0 is not the same as no level
+const same = (a, b) => Math.floor(a.ts / 1000) === Math.floor(b.ts / 1000) && a.ev === b.ev && (a.b ?? null) === (b.b ?? null) && String(a.bs || '') === String(b.bs || ''); // level 0 is not the same as no level
 const byTs = m => [...m.values()].sort((a, b) => a.ts - b.ts);
 
 async function syncTarget(t) {
@@ -458,8 +494,10 @@ async function syncTarget(t) {
     for (const k in outbox) for (const o of outbox[k]) { const id = o.op === 'add' ? o.e.id : o.id; pendIds.add(id); if (o.op === 'del') pendDel.add(id); }
     let writeT = ops.length > 0 || empty, gotNew = false;
     for (const [id, e] of lMap) if (!tMap.has(id)) { tMap.set(id, e); writeT = true; } // that place is missing something: copy it there
-    for (const [id, e] of tMap) {
+    for (let [id, e] of tMap) {
       const l = lMap.get(id);
+      // A phone on an older version writes back only one of the types. Same poop, same main type, list missing: put the list back.
+      if (l && l.bs && !e.bs && e.ev === 'poop' && e.b === l.b && !pendIds.has(id)) { e = { ...e, bs: l.bs }; tMap.set(id, e); writeT = true; }
       if (!l) { if (pendDel.has(id)) { tMap.delete(id); writeT = true; } else { lMap.set(id, e); gotNew = true; } } // new from elsewhere
       else if (!same(l, e)) { if (pendIds.has(id)) { tMap.set(id, l); writeT = true; } else { lMap.set(id, e); gotNew = true; } } // edited elsewhere
     }
@@ -561,7 +599,7 @@ function windowStats(list, from, to) {
   const first = list.length ? list[0].ts : to;
   const days = Math.max(1, (to - Math.max(from, startOfDay(first))) / DAY);
   const gaps = []; for (let i = 1; i < poops.length; i++) gaps.push(poops[i].ts - poops[i-1].ts);
-  return { n: poops.length, perDay: poops.length / days, type: mean(poops.filter(p => p.b).map(p => p.b)), gap: mean(gaps), days };
+  return { n: poops.length, perDay: poops.length / days, type: mean(poops.filter(p => p.b).map(typeAvg)), gap: mean(gaps), days };
 }
 let kpiPrev = null;
 function countUp(el, from, to, dec) {
@@ -636,7 +674,7 @@ function renderRecent(list) {
       const step = seroStep(list, ev, true);
       return `<div class="last"><b>${ago(e.ts)}</b>${EV[ev].label}${hasLevel(e) ? `<span class="last-step">${e.b} ${LEVELS[e.b].name}${step ? ` · ${step}` : ''}</span>` : ''}</div>`;
     }
-    return `<div class="last"><b>${e ? ago(e.ts) : '–'}</b>${EV[ev].label}${e && e.b ? ` · type ${e.b}` : ''}</div>`;
+    return `<div class="last"><b>${e ? ago(e.ts) : '–'}</b>${EV[ev].label}${e && e.b ? ` · ${typeText(e)}` : ''}</div>`;
   }).join('')}</div>`;
 }
 
@@ -652,8 +690,8 @@ function renderHistory(list) {
     return `<div class="day"><div class="day-head"><span>${fmtDay(g[0].ts)}</span><span>${p} poop${p === 1 ? '' : 's'}</span></div><div class="rows">${g.map(e => `
       <div class="row" data-id="${esc(e.id)}">
         <span class="row-ico">${iconFor(e)}</span>
-        <span class="row-main"><div class="row-title">${EV[e.ev].label}${isSero(e) ? (hasLevel(e) ? ` · ${e.b}` : '') : e.b ? ` · Type ${e.b}` : ''}</div>
-          ${isSero(e) ? `<div class="row-sub">${hasLevel(e) ? `${LEVELS[e.b].name} · ${LEVELS[e.b].desc}` : 'No level recorded'}</div>` : e.b ? `<div class="row-sub">${BRISTOL[e.b].name} · ${BRISTOL[e.b].group}</div>` : ''}</span>
+        <span class="row-main"><div class="row-title">${EV[e.ev].label}${isSero(e) ? (hasLevel(e) ? ` · ${e.b}` : '') : e.b ? ` · ${typeText(e, true)}` : ''}</div>
+          ${isSero(e) ? `<div class="row-sub">${hasLevel(e) ? `${LEVELS[e.b].name} · ${LEVELS[e.b].desc}` : 'No level recorded'}</div>` : isMix(e) ? `<div class="row-sub row-mix">${typeNames(e)}</div>` : e.b ? `<div class="row-sub">${BRISTOL[e.b].name} · ${BRISTOL[e.b].group}</div>` : ''}</span>
         <button class="row-time" data-edit type="button" aria-label="Edit">${fmtTime(e.ts)}</button>
         <button class="row-del" data-del type="button" aria-label="Delete entry"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Z"/></svg></button>
       </div>`).join('')}</div></div>`;
@@ -701,10 +739,12 @@ function chartTypeOverTime(list, from, to) {
   const poops = list.filter(e => e.ev === 'poop' && e.b && e.ts >= from && e.ts <= to);
   // rolling average line (last 5)
   if (poops.length >= 3) {
-    const pts = poops.map((p, i) => { const w = poops.slice(Math.max(0, i - 4), i + 1); return [x(p.ts), y(mean(w.map(q => q.b)))]; });
+    const pts = poops.map((p, i) => { const w = poops.slice(Math.max(0, i - 4), i + 1); return [x(p.ts), y(mean(w.map(typeAvg)))]; });
     s += `<path d="M${pts.map(p => p.map(v => v.toFixed(1)).join(' ')).join(' L')}" fill="none" stroke="var(--text-2)" stroke-width="2" stroke-linejoin="round" opacity=".8"/>`;
   }
-  for (const p of poops) s += `<circle cx="${x(p.ts)}" cy="${y(p.b)}" r="4.5" fill="${BCOL[p.b]}" stroke="var(--surface)" stroke-width="2" data-tip="${esc(`${fmtDay(p.ts)} ${fmtTime(p.ts)}\nType ${p.b}: ${BRISTOL[p.b].name}`)}"/>`;
+  for (const p of poops) { const bs = typesOf(p), tip = esc(`${fmtDay(p.ts)} ${fmtTime(p.ts)}\n${typeText(p, true)}: ${typeNames(p)}`);
+    if (bs.length > 1) s += `<line class="mix-line" x1="${x(p.ts)}" x2="${x(p.ts)}" y1="${y(bs[0])}" y2="${y(bs[bs.length - 1])}" stroke="var(--text-2)" stroke-width="2" data-tip="${tip}"/>`;
+    for (const b of bs) s += `<circle cx="${x(p.ts)}" cy="${y(b)}" r="4.5" fill="${BCOL[b]}" stroke="var(--surface)" stroke-width="2" data-tip="${tip}"/>`; }
   const base = T + H + 14;
   STRIP.forEach(([m], j) => {
     for (const d of list.filter(e => e.ev === m && e.ts >= from && e.ts <= to)) {
@@ -716,8 +756,8 @@ function chartTypeOverTime(list, from, to) {
 }
 
 function chartMix(poops) {
-  const counts = [0, 0, 0, 0, 0, 0, 0, 0]; poops.forEach(p => p.b && counts[p.b]++);
-  const total = counts.reduce((a, b) => a + b, 0) || 1, max = Math.max(...counts, 1);
+  const counts = [0, 0, 0, 0, 0, 0, 0, 0]; poops.forEach(p => typesOf(p).forEach(b => counts[b]++));
+  const total = poops.filter(p => p.b).length || 1, max = Math.max(...counts, 1);
   const W = 340, rowH = 26, LBL = 146;
   let s = svgOpen(W, rowH * 7, 'Bristol type distribution');
   for (let b = 1; b <= 7; b++) {
@@ -759,7 +799,7 @@ function doseTiming(list, med, from, to) {
     else if (Math.min(a, b) > 3 * HOUR) cat.apart++;
     else if (a < b) cat.after++; else cat.before++;
     if (next && b <= 24 * HOUR) toNext.push(b);
-    poops.forEach(p => { if (p.b && p.ts > d.ts && p.ts - d.ts <= 24 * HOUR) afterTypes.push(p.b); });
+    poops.forEach(p => { if (p.b && p.ts > d.ts && p.ts - d.ts <= 24 * HOUR) afterTypes.push(typeAvg(p)); });
   }
   return { n: doses.length, cat, toNext, afterTypes };
 }
@@ -773,7 +813,7 @@ function weeks(list) {
     if (e <= list[0].ts) break;
     const inW = list.filter(x => x.ts >= s && x.ts < e), poops = inW.filter(x => x.ev === 'poop');
     const days = Math.max(1, (Math.min(e, now) - Math.max(s, startOfDay(list[0].ts))) / DAY);
-    out.push({ s, perDay: poops.length / days, type: mean(poops.filter(p => p.b).map(p => p.b)),
+    out.push({ s, perDay: poops.length / days, type: mean(poops.filter(p => p.b).map(typeAvg)),
       imod: inW.filter(x => x.ev === 'imodium').length / days, gasx: inW.filter(x => x.ev === 'gasx').length / days, vomit: inW.filter(x => x.ev === 'vomit').length });
   }
   return out;
@@ -802,8 +842,8 @@ function insights(list, from, to, cur, timing) {
   if (!poops.length) return out;
   out.push(['📊', `${cur.perDay.toFixed(1)} poops a day on average, typically ${fmtDur(median(cur.gaps))} apart.`]);
   if (isFinite(cur.type)) {
-    const hard = poops.filter(p => p.b && p.b <= 2).length, loose = poops.filter(p => p.b >= 6).length, typed = poops.filter(p => p.b).length;
-    out.push(['🎯', `Average type ${cur.type.toFixed(1)} (${typeLabel(cur.type).toLowerCase()}). ${Math.round(hard / typed * 100)}% hard (1–2), ${Math.round(loose / typed * 100)}% loose (6–7).`]);
+    const hard = poops.filter(p => inBand(p, 1, 2)).length, loose = poops.filter(p => inBand(p, 6, 7)).length, typed = poops.filter(p => p.b).length;
+    out.push(['🎯', `Average type ${cur.type.toFixed(1)} (${typeLabel(cur.type).toLowerCase()}). ${Math.round(hard / typed * 100)}% hard (1–2), ${Math.round(loose / typed * 100)}% loose (6–7).${poops.some(isMix) ? ' A mixed poop counts once: its types are averaged, and it is hard or loose if any part was.' : ''}`]);
   }
   const hrs = Array(8).fill(0); poops.forEach(p => hrs[Math.floor(new Date(p.ts).getHours() / 3)]++);
   const pk = hrs.indexOf(Math.max(...hrs)), lab = h => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
@@ -818,7 +858,7 @@ function insights(list, from, to, cur, timing) {
   const mx = timing.imodium, typed = poops.filter(p => p.b);
   if (mx.afterTypes.length >= 3) {
     const doses = list.filter(e => e.ev === 'imodium');
-    const other = typed.filter(p => !doses.some(d => p.ts > d.ts && p.ts - d.ts <= 24 * HOUR)).map(p => p.b);
+    const other = typed.filter(p => !doses.some(d => p.ts > d.ts && p.ts - d.ts <= 24 * HOUR)).map(typeAvg);
     if (other.length >= 3) {
       const a = mean(mx.afterTypes), b = mean(other), diff = a - b;
       out.push(['🔍', Math.abs(diff) < .4 ? `Stool type looks about the same in the 24h after Imodium (${a.toFixed(1)}) as at other times (${b.toFixed(1)}).`
@@ -911,11 +951,11 @@ function renderTrends(list) {
   const days = Array.from({ length: nDays }, (_, i) => {
     const s = addDays(from, i), e = addDays(s, 1), d = inR.filter(x => x.ts >= s && x.ts < e);
     const p = d.filter(x => x.ev === 'poop');
-    return { ts: s, poops: p.length, type: mean(p.filter(x => x.b).map(x => x.b)), vomit: d.filter(x => x.ev === 'vomit').length, imodium: d.filter(x => x.ev === 'imodium').length, gasx: d.filter(x => x.ev === 'gasx').length };
+    return { ts: s, poops: p.length, type: mean(p.filter(x => x.b).map(typeAvg)), vomit: d.filter(x => x.ev === 'vomit').length, imodium: d.filter(x => x.ev === 'imodium').length, gasx: d.filter(x => x.ev === 'gasx').length };
   });
   const effDays = Math.max(1, (to - Math.max(from, startOfDay(list[0].ts))) / DAY);
   const gaps = []; for (let i = 1; i < poops.length; i++) gaps.push(poops[i].ts - poops[i-1].ts);
-  const cur = { perDay: poops.length / effDays, type: mean(poops.filter(p => p.b).map(p => p.b)), gaps };
+  const cur = { perDay: poops.length / effDays, type: mean(poops.filter(p => p.b).map(typeAvg)), gaps };
   const timing = Object.fromEntries(MEDS.map(m => [m, doseTiming(list, m, from, to)]));
   const vs = vomitStats(list, from, to, effDays);
   const ins = [...insights(list, from, to, cur, timing), ...vomitInsights(vs)];
@@ -930,12 +970,12 @@ function renderTrends(list) {
     <div class="legend"><span><i style="background:var(--poop)"></i>Poops</span><span><i class="dia" style="background:var(--vomit)"></i>Vomit (V)</span><span><i class="dot" style="background:var(--imod)"></i>Imodium (Im)</span><span><i class="dot" style="background:var(--gasx)"></i>Gas-X (Gx)</span></div>
   </div>
 
-  <div class="card"><h3>Stool type over time</h3><p class="sub">Each dot is one poop. The line is the average of the last 5.</p>
+  <div class="card"><h3>Stool type over time</h3><p class="sub">${poops.some(isMix) ? 'Each dot is one poop. Dots joined by an upright line are one mixed poop.' : 'Each dot is one poop.'} The line is the average of the last 5.</p>
     ${chartTypeOverTime(list, from, to)}
     <div class="legend"><span><i class="dot" style="background:${BCOL[1]}"></i>Hard</span><span><i class="dot" style="background:${BCOL[4]}"></i>Ideal</span><span><i class="dot" style="background:${BCOL[7]}"></i>Loose</span><span><i class="dia" style="background:var(--vomit)"></i>Vomit</span><span><i class="tri" style="--c:var(--imod)"></i>Imodium</span><span><i class="tri" style="--c:var(--gasx)"></i>Gas-X</span></div>
   </div>
 
-  <div class="card"><h3>Type mix</h3><p class="sub">${poops.filter(p => p.b).length} poops with a recorded type</p>${chartMix(poops)}</div>
+  <div class="card"><h3>Type mix</h3><p class="sub">${poops.filter(p => p.b).length} poops with a recorded type${poops.some(isMix) ? '. A mixed poop shows under each of its types, so these add up to more.' : ''}</p>${chartMix(poops)}</div>
 
   <div class="card"><h3>Vomiting</h3>
     ${vs.n ? `<div class="statgrid">
@@ -989,23 +1029,74 @@ function setTab(t) {
 }
 
 /* ---------- logging ---------- */
-let toastTimer = 0, undoFn = null;
-function toast(msg, undo = null, ms = 5000) {
-  undoFn = undo;
+let toastTimer = 0, undoFn = null, moreFn = null;
+function toast(msg, undo = null, ms = 5000, more = null) {
+  undoFn = undo; moreFn = more;
+  $('#toastMore').hidden = !moreFn;
   $('#toastText').textContent = msg; $('#toastUndo').hidden = !undoFn;
   const t = $('#toast'); t.hidden = true; void t.offsetWidth; t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; undoFn = null; }, ms);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; undoFn = moreFn = null; }, ms);
 }
 const delOne = e => { queue({ op: 'del', id: e.id }); toast('Entry deleted', () => queue({ op: 'add', e })); };
-function log(ev, b = null, ts = Date.now()) {
-  const e = { id: newId(), ts: Math.floor(ts / 1000) * 1000, ev, b };
+function log(ev, b = null, ts = Date.now(), bs = null) {
+  const e = { id: newId(), ts: Math.floor(ts / 1000) * 1000, ev, b, ...(bs ? { bs } : {}) };
   queue({ op: 'add', e }); buzz();
   const btn = $(`.act[data-act="${SIDES.includes(ev) ? 'seroma' : ev}"]`); btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
   if (motionOK()) { const f = document.createElement('span'); f.className = 'float-ok'; f.textContent = '✓'; btn.appendChild(f); setTimeout(() => f.remove(), 950); }
-  toast(SIDES.includes(ev) ? `✓ ${EV[ev].side}: ${b} ${LEVELS[b].name} logged${ts < Date.now() - MIN ? ` at ${fmtTime(ts)}` : ''}` : ev === 'poop' ? `💩 Type ${b} logged${ts < Date.now() - MIN ? ` at ${fmtTime(ts)}` : ''}` : `${EMOJI[ev]} ${EV[ev].label} logged at ${fmtTime(ts)}`, () => queue({ op: 'del', id: e.id }));
+  toast(SIDES.includes(ev) ? `✓ ${EV[ev].side}: ${b} ${LEVELS[b].name} logged${ts < Date.now() - MIN ? ` at ${fmtTime(ts)}` : ''}` : ev === 'poop' ? `💩 ${typeText(e, true)} logged${ts < Date.now() - MIN ? ` at ${fmtTime(ts)}` : ''}` : `${EMOJI[ev]} ${EV[ev].label} logged at ${fmtTime(ts)}`, () => queue({ op: 'del', id: e.id }), ev === 'poop' ? 7000 : 5000, ev === 'poop' ? () => openPicker('picker', e.id) : null);
 }
 let pickAgo = 0;
-function openPicker(id = 'picker') {
+/* Several types in one poop. A tap on a type logs it at once, as always. A tap on a + (or "Add type" on the message
+ * after logging) starts a mix instead: then every tap adds or removes a type, and the button at the bottom saves. */
+let picks = null, pickId = null; // picks: the types in the mix (null: not mixing). pickId: the poop being added to
+function drawPicks() {
+  const on = !!picks, n = on ? picks.size : 0, bs = on ? [...picks].sort() : [];
+  $('#pickTitle').textContent = pickId ? 'What else was in it?' : 'What did it look like?';
+  $('#pickHint').textContent = on ? 'Tap every type that fits. Tap again to take it off.' : 'Tap one to log it. More than one? Start with a +';
+  $('#when').hidden = !!pickId;
+  $('#bristolGrid').classList.toggle('mixing', on);
+  $$('.b-row').forEach(r => { const b = +r.dataset.b, has = on && picks.has(b), add = r.querySelector('.b-add'), opt = r.querySelector('.b-opt');
+    r.classList.toggle('is-picked', has);
+    add.setAttribute('aria-pressed', has); add.setAttribute('aria-label', has ? `Take type ${b} off` : `Add type ${b} to a mix`);
+    on ? opt.setAttribute('aria-pressed', has) : opt.removeAttribute('aria-pressed'); });
+  $('#pickBar').hidden = !on;
+  $('#pickSave').disabled = !n;
+  $('#pickSave').textContent = n ? `${pickId ? 'Save' : 'Log'} ${n > 1 ? 'types' : 'type'} ${bs.join(' + ')}` : 'Pick at least one';
+}
+function togglePick(b) {
+  picks = picks || new Set();
+  const row = $(`.b-row[data-b="${b}"]`), opt = row.querySelector('.b-opt');
+  if (picks.has(b)) picks.delete(b);
+  else { picks.add(b); if (motionOK()) { opt.style.setProperty('--d', '0ms'); opt.style.setProperty('--h', '-34px'); plop(opt); } }
+  buzz(); drawPicks();
+}
+function endPick() { // finish the little show after logging right away
+  clearTimeout(pickTimer); pickBusy = false;
+  $('#bristolGrid').classList.remove('chosen'); $$('.b-row.is-chosen').forEach(r => r.classList.remove('is-chosen')); closePicker();
+}
+let pickTimer = 0;
+function showChosen(bs) { // the saved ones take the spotlight for a moment, then home again
+  if (!motionOK()) return closePicker();
+  pickBusy = true; buzz();
+  $('#bristolGrid').classList.add('chosen');
+  bs.forEach((b, i) => { const row = $(`.b-row[data-b="${b}"]`), opt = row.querySelector('.b-opt'); row.classList.add('is-chosen');
+    opt.style.setProperty('--d', `${i * 90}ms`); opt.style.setProperty('--h', '-70px'); plop(opt); });
+  clearTimeout(pickTimer); pickTimer = setTimeout(endPick, (bs.includes(6) ? 1150 : 950) + (bs.length - 1) * 90);
+}
+function savePicks() {
+  if (!picks || !picks.size || pickBusy) return;
+  const old = pickId && entries().find(e => e.id === pickId);
+  if (old) {
+    const back = packTypes(typesOf(old), true), now = packTypes([...picks], !!old.bs);
+    if (String([...picks].sort()) === String(typesOf(old))) return closePicker(); // nothing changed
+    queue({ op: 'edit', id: old.id, patch: now });
+    toast(`💩 ${typeText(entries().find(e => e.id === old.id), true)} saved`, () => queue({ op: 'edit', id: old.id, patch: back }));
+  } else { const t = packTypes([...picks]); log('poop', t.b, Date.now() - pickAgo * MIN, t.bs); }
+  showChosen([...picks].sort());
+}
+function openPicker(id = 'picker', entryId = null) {
+  const old = entryId && entries().find(e => e.id === entryId);
+  pickId = old ? old.id : null; picks = old ? new Set(typesOf(old)) : null; drawPicks();
   pickAgo = 0; $$('.when .chip').forEach(c => c.classList.toggle('is-on', c.dataset.ago === '0'));
   if (id === 'seroPicker') markLastLevels();
   else if (motionOK()) $$('.b-opt').forEach((o, i) => { o.style.setProperty('--d', `${120 + i * 70}ms`); o.style.removeProperty('--h'); plop(o); });
@@ -1037,7 +1128,11 @@ let pickBusy = false;
 function closePicker() { $('#actions').hidden = false; $('#recent').hidden = false; $('#kpis').hidden = false; $('#dyk').classList.remove('picking'); $('#banner').classList.remove('picking'); $('#picker').hidden = true; $('#seroPicker').hidden = true; }
 
 /* ---------- edit dialog ---------- */
-let editing = null;
+let editing = null, editTypes = new Set();
+function drawEditTypes() {
+  $$('#editType button').forEach(b => { const on = editTypes.has(+b.dataset.b); b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on); });
+  $('#editSave').disabled = !!editing && editing.ev === 'poop' && !!editing.b && !editTypes.size; // a recorded type can be changed, not lost
+}
 const toLocalInput = ts => `${dayKey(ts)}T${hm(ts)}`;
 function openEdit(id) {
   const e = entries().find(x => x.id === id); if (!e) return;
@@ -1045,7 +1140,7 @@ function openEdit(id) {
   $('#editTitle').textContent = `Edit ${isSero(e) ? 'Seroma' : EV[e.ev].label}`;
   $('#editWhen').value = toLocalInput(e.ts);
   $('#editTypeWrap').hidden = e.ev !== 'poop';
-  $('#editType').value = e.ev === 'poop' && e.b || '';
+  editTypes = new Set(e.ev === 'poop' ? typesOf(e) : []); drawEditTypes();
   $('#editSideWrap').hidden = $('#editLevelWrap').hidden = !isSero(e);
   if (isSero(e)) { $('#editSide').value = e.ev; $('#editLevel').value = hasLevel(e) ? e.b : ''; }
   $('#editDlg').showModal();
@@ -1190,7 +1285,7 @@ function didYouKnow(list) {
     const name = EV[m].label, doses = list.filter(e => e.ev === m);
     if (doses.length >= 3) {
       const after = p => doses.some(d => p.ts > d.ts && p.ts - d.ts <= 24 * HOUR);
-      const a = typed.filter(after).map(p => p.b), b = typed.filter(p => !after(p)).map(p => p.b), p = ST.mannWhitney(a, b);
+      const a = typed.filter(after).map(typeAvg), b = typed.filter(p => !after(p)).map(typeAvg), p = ST.mannWhitney(a, b);
       if (p !== null && Math.abs(mean(a) - mean(b)) >= .3)
         facts.push({ p, text: `Stools are ${mean(a) < mean(b) ? 'firmer' : 'looser'} in the 24 hours after ${name}: average type ${f1(mean(a))}, vs ${f1(mean(b))} at other times.` });
       const on = days.filter(d => d[m]).map(d => d.poops), off = days.filter(d => !d[m]).map(d => d.poops), q = ST.welch(on, off);
@@ -1208,7 +1303,7 @@ function didYouKnow(list) {
     facts.push({ p: ST.chiUniform(bins), text: `${pct(bins[top], wake.length)}% of her daytime poops happen between ${lab(6 + top * 3)} and ${lab(9 + top * 3)}, about ${f1(bins[top] / wake.length * 6)}× what you'd expect if they were spread evenly.` });
   }
   if (typed.length >= 8) {
-    const r = ST.slope(typed.map(p => (p.ts - first) / DAY), typed.map(p => p.b));
+    const r = ST.slope(typed.map(p => (p.ts - first) / DAY), typed.map(typeAvg));
     if (r && Math.abs(r.b * 7) >= .2) {
       const span = (typed[typed.length - 1].ts - first) / DAY;
       facts.push({ p: r.p, text: `Her stools have been getting ${r.b < 0 ? 'firmer' : 'looser'} over time: from about type ${f1(r.a)} at the start to about ${f1(r.a + r.b * span)} now.` });
@@ -1401,17 +1496,18 @@ function wireTilt() {
 function init() {
   $$('[data-icon]').forEach(el => el.innerHTML = ICON[el.dataset.icon]);
   $('#bristolGrid').innerHTML = BRISTOL.slice(1).map((b, i) => `
-    <button class="b-opt" type="button" data-b="${i+1}" style="--bc:${BCOL[i+1]}">
+    <div class="b-row" data-b="${i+1}" style="--bc:${BCOL[i+1]}"><button class="b-opt" type="button" data-b="${i+1}">
       <span class="b-ico">${BICON[i+1]}</span>
       <span><span class="b-title">Type ${i+1}<span class="b-group">${b.group}</span></span><span class="b-desc">${b.desc}</span></span>
-    </button>`).join('');
+    </button><button class="b-add" type="button"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path class="b-plus" d="M12 5v14M5 12h14"/><path class="b-tick" d="M5 12.5l4.6 4.6L19 7.5"/></svg></button></div>`).join('');
   const sBtn = (ev, i) => `<button class="s-btn" type="button" data-side="${ev}" data-level="${i}">${EV[ev].side}<small></small></button>`;
   $('#seroBody').innerHTML = body(null, null);
   $('#seroGrid').innerHTML = LEVELS.map((l, i) => `
     <div class="s-row" style="--d:${i * 60}ms">${sBtn('seromaL', i)}<span class="s-mid"><span class="s-ico">${LICON[i]}</span><span class="s-text"><b>${i} ${l.name}</b><small>${l.desc}</small></span></span>${sBtn('seromaR', i)}</div>`).join('');
   $('#editSide').innerHTML = SIDES.map(ev => `<option value="${ev}">${EV[ev].side}</option>`).join('');
   $('#editLevel').innerHTML = LEVELS.map((l, i) => `<option value="${i}">${i} ${l.name}: ${l.desc}</option>`).join('');
-  $('#editType').innerHTML = BRISTOL.slice(1).map((b, i) => `<option value="${i+1}">Type ${i+1}: ${b.name}</option>`).join('');
+  $('#editType').innerHTML = BRISTOL.slice(1).map((b, i) => `<button type="button" class="e-type" data-b="${i+1}" style="--bc:${BCOL[i+1]}"><span class="e-ico">${BICON[i+1]}</span><span><b>${i+1}</b> ${b.name}</span></button>`).join('');
+  $('#editType').onclick = e => { const b = e.target.closest('.e-type'); if (!b) return; const n = +b.dataset.b; editTypes.has(n) ? editTypes.delete(n) : editTypes.add(n); drawEditTypes(); };
 
   $$('.tab').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   $$('.act').forEach(b => {
@@ -1425,15 +1521,14 @@ function init() {
     });
   });
   $('#bristolGrid').onclick = e => {
-    const b = e.target.closest('.b-opt'); if (!b || pickBusy) return;
-    const n = +b.dataset.b;
+    const row = e.target.closest('.b-row'); if (!row || pickBusy) return;
+    const n = +row.dataset.b;
+    if (picks || e.target.closest('.b-add')) return togglePick(n);
+    if (!e.target.closest('.b-opt')) return;
     log('poop', n, Date.now() - pickAgo * MIN); // saved straight away; the plop is just for show
-    if (!motionOK()) return closePicker();
-    pickBusy = true; buzz();
-    $('#bristolGrid').classList.add('chosen'); b.classList.add('is-chosen');
-    b.style.setProperty('--d', '0ms'); b.style.setProperty('--h', '-70px'); plop(b);
-    setTimeout(() => { pickBusy = false; $('#bristolGrid').classList.remove('chosen'); b.classList.remove('is-chosen'); closePicker(); }, n === 6 ? 1150 : 950);
+    showChosen([n]);
   };
+  $('#pickSave').onclick = savePicks;
   $('#seroGrid').onclick = e => {
     const b = e.target.closest('.s-btn'); if (!b || pickBusy) return;
     const ev = b.dataset.side, lv = +b.dataset.level;
@@ -1447,7 +1542,8 @@ function init() {
   };
   $$('.when').forEach(w => w.onclick = e => { const c = e.target.closest('.chip'); if (!c) return; pickAgo = +c.dataset.ago; w.querySelectorAll('.chip').forEach(x => x.classList.toggle('is-on', x === c)); });
   $('#pickCancel').onclick = $('#seroCancel').onclick = closePicker;
-  $('#toastUndo').onclick = () => { const f = undoFn; undoFn = null; $('#toast').hidden = true; if (f) { f(); toast('Undone'); } };
+  $('#toastMore').onclick = () => { const f = moreFn; undoFn = moreFn = null; $('#toast').hidden = true; if (f) { endPick(); f(); } };
+  $('#toastUndo').onclick = () => { const f = undoFn; undoFn = moreFn = null; $('#toast').hidden = true; if (f) { f(); toast('Undone'); } };
 
   $('#histFilter').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; ui.hf = c.dataset.f; save(K.ui, ui); $$('#histFilter .chip').forEach(x => x.classList.toggle('is-on', x === c)); render(); };
   $$('#histFilter .chip').forEach(x => x.classList.toggle('is-on', x.dataset.f === ui.hf));
@@ -1472,7 +1568,7 @@ function init() {
   $('#editDlg').querySelector('form').onsubmit = ev => {
     const ts = new Date($('#editWhen').value).getTime();
     if (!editing || isNaN(ts)) return;
-    const patch = { ts }; if (editing.ev === 'poop') patch.b = +$('#editType').value || null;
+    const patch = { ts }; if (editing.ev === 'poop') Object.assign(patch, packTypes([...editTypes], !!editing.bs));
     if (isSero(editing)) { patch.ev = $('#editSide').value; const lv = $('#editLevel').value; patch.b = lv === '' ? null : +lv; }
     queue({ op: 'edit', id: editing.id, patch }); toast('Saved');
   };
