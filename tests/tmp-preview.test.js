@@ -11,7 +11,7 @@ module.exports = async () => {
   const A = { root: OLD }, B = { root: OLD }, sa = await serve(A), sb = await serve(B), sheet = fakeSheet();
   sheet.key = 'ab12'.repeat(16); sheet.rows = [['id','timestamp','date','time','weekday','event','bristol_type','bristol_description']];
   const open = async s => { const c = await b.newContext({ ...devices['Pixel 7'] }), p = await c.newPage(); await c.addInitScript('delete window.showSaveFilePicker; delete window.showOpenFilePicker;'); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); await sheet.route(p);
-    await p.goto(`${s.url}#gsheet=${encodeURIComponent('https://script.google.com/macros/s/TEST/exec')}&key=${sheet.key}`); await wait(1800); await p.evaluate(() => navigator.serviceWorker.ready); return [c, p]; };
+    await p.goto(`${s.url}#gsheet=${encodeURIComponent('https://script.google.com/macros/s/TEST/exec')}&key=${sheet.key}`); await wait(1800); await p.click('[data-s=done] .big-go'); await wait(400); await p.evaluate(() => navigator.serviceWorker.ready); return [c, p]; };
   console.log('Real version 17 to 18');
   const [ca, a] = await open(sa), [cb, o] = await open(sb);
   await a.click('.act-imod'); await a.click('.act-poop'); await a.click('.b-opt[data-b="4"]'); await wait(1300); await a.click('.act-vomit'); await wait(1800);

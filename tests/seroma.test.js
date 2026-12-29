@@ -78,12 +78,12 @@ module.exports = async function seroma() {
     const sheet = fakeSheet(), link = () => `${url}#gsheet=${encodeURIComponent(WEB)}&key=${sheet.key}`;
     const HEAD = ['id', 'timestamp', 'date', 'time', 'weekday', 'event', 'bristol_type', 'bristol_description'];
     sheet.key = 'ab12'.repeat(16); sheet.rows = [HEAD, ['old1', '2026-01-02T10:00:00-05:00', '2026-01-02', '10:00', 'Fri', 'Poop', '4', 'Like a sausage or snake, smooth and soft']];
-    const a = await page({}, sheet); await a.goto(link()); await wait(1800);
+    const a = await page({}, sheet); await a.goto(link()); await wait(1800); await a.click('[data-s=done] .big-go'); await wait(400);
     await pick(a, 'seromaL', 2); await pick(a, 'seromaR', 0); await wait(1500);
     const rows = () => sheet.rows.filter(x => /^Seroma/.test(x[5])), old1 = () => sheet.rows.find(x => x[0] === 'old1');
     check('both sides reach the Sheet in the same 8 columns', sheet.rows.every(x => x.length === 8) && JSON.stringify(sheet.rows[0]) === JSON.stringify(HEAD) && rows().map(x => `${x[5]}=${x[6]}`).sort().join() === 'Seroma left=2,Seroma right=0' && /Swelling 2 of 4/.test(rows().find(x => x[5] === 'Seroma left')[7]));
     check('rows that were in the Sheet stay as they were', !!old1() && old1()[5] === 'Poop' && String(old1()[6]) === '4');
-    const b = await page({}, sheet); await b.goto(link()); await wait(1800);
+    const b = await page({}, sheet); await b.goto(link()); await wait(1800); await b.click('[data-s=done] .big-go'); await wait(400);
     check('a second phone gets the same sides and levels', (await entries(b)).filter(x => /^seroma/.test(x.ev)).map(x => `${x.ev}${x.b}`).sort().join() === 'seromaL2,seromaR0');
     sheet.down = true; await pick(b, 'seromaL', 1); await wait(1200); sheet.down = false;
     await b.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await wait(1500);
