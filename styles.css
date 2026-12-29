@@ -16,6 +16,8 @@
   --gasx: #199e70;
   --vomit: #e3cf5a; /* light on purpose: passes CVD separation vs the 3 above; always drawn as a diamond */
 
+  --sero: #c77ddb; /* seroma has its own cards and never shares a chart with the colors above */
+
   /* Bristol: diverging red (hard) - gray (ideal) - blue (loose) */
   --b1: #e66767; --b2: #b8605b; --b3: #8a7570; --b4: #6f6e69; --b5: #6f86a8; --b6: #4f86d0; --b7: #5598e7;
 
@@ -681,3 +683,63 @@ dialog[open] { animation: swing3d .55s var(--ease-spring); transform-origin: 50%
 :focus-visible { outline: 3px solid #6da7ec; outline-offset: 3px; border-radius: 10px; }
 :focus:not(:focus-visible) { outline: none; }
 .app-ver { font-size: 12px; color: var(--muted); }
+
+/* =====================================================================
+   Seroma: a wide key under the four, a body outline with a column of keys
+   on each side, and a trend card per side. Seen as in a mirror, so her own
+   left is on the left. Movement here is slow and soft: drops fill, a spot
+   swells. All of it stops with "reduce motion" (rule above).
+   ===================================================================== */
+.act-sero { --c: var(--sero); grid-column: 1 / -1; aspect-ratio: auto; min-height: 84px; flex-direction: row; gap: 16px; }
+.act-sero .spot-in { transform-origin: 102px 62px; }
+.act-sero .act-ico { height: 62px; aspect-ratio: 4 / 3; }
+.act-sero .act-label { text-align: left; }
+.act-sero .act-label small { display: block; font-size: 12px; font-weight: 500; color: var(--text-2); }
+.enter .act:nth-child(5) { animation-delay: 190ms; }
+
+.spot-in { transform: scale(var(--s, 0)); transition: transform .8s var(--ease-out); }
+.spot.is-chosen .spot-ring { animation: spotRing .9s var(--ease-out); }
+@keyframes spotRing { 0% { transform: scale(.5); opacity: .9; } 100% { transform: scale(1.7); opacity: 0; } }
+.act-sero.pop .spot-in { animation: breathe .9s ease-in-out; }
+@keyframes breathe { 50% { transform: scale(calc(var(--s, 1) * 1.25)); } }
+
+.sero-top { display: grid; grid-template-columns: 84px minmax(0, 1fr) 84px; gap: 8px; align-items: end; margin: 2px 0 8px; }
+.sero-side { text-align: center; }
+.sero-side b { display: block; font-size: 14px; white-space: nowrap; }
+.sero-side small { display: block; white-space: pre-line; font-size: 11px; line-height: 1.25; color: var(--text-2); }
+.sero-body svg { display: block; width: 100%; max-width: 150px; margin: 0 auto; }
+.picker:not([hidden]) .sero-body svg { animation: fade .5s var(--ease-out) both; }
+.sero-grid { display: grid; gap: 9px; margin-bottom: 16px; }
+.s-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 84px; gap: 8px; align-items: center; transition: opacity .3s; }
+.picker:not([hidden]) .s-row { animation: rise .5s var(--ease-out) both; animation-delay: var(--d, 0ms); }
+.s-mid { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; align-items: center; }
+.s-ico svg { display: block; width: 34px; height: 37px; }
+.s-text b { display: block; white-space: nowrap; font-size: 15px; line-height: 1.2; }
+.s-text small { display: block; font-size: 12px; line-height: 1.25; color: var(--text-2); }
+.picker:not([hidden]) .water { animation: fillUp 1s var(--ease-out) both; animation-delay: calc(var(--k, 0) * 90ms + 150ms); }
+@keyframes fillUp { from { transform: translateY(42px); } to { transform: none; } }
+.s-btn { min-height: 56px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .12); background: linear-gradient(180deg, #333036, #242126);
+  font-weight: 700; font-size: 15px; line-height: 1.2; padding: 4px 2px; transition: transform .3s var(--ease-spring), box-shadow .2s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .13), 0 5px 0 0 color-mix(in srgb, var(--sero) 38%, #0a0a09), 0 5px 0 1px rgba(0, 0, 0, .5), 0 12px 14px -8px rgba(0, 0, 0, .7); }
+.s-btn small { display: block; font-size: 11px; font-weight: 600; color: var(--text-2); }
+.s-btn small:empty { display: none; }
+.s-btn.is-last { border: 2px solid var(--sero); }
+.s-btn:active { transform: translateY(4px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .13), 0 1px 0 0 color-mix(in srgb, var(--sero) 38%, #0a0a09); }
+.sero-grid.chosen .s-btn:not(.is-chosen) { opacity: .35; }
+.s-btn.is-chosen { box-shadow: 0 0 0 3px var(--sero), 0 0 22px 2px color-mix(in srgb, var(--sero) 55%, transparent); }
+
+@media (max-width: 370px) { .sero-top, .s-row { grid-template-columns: 68px minmax(0, 1fr) 68px; gap: 6px; } .s-mid { gap: 6px; } .sero-side b { font-size: 13px; } }
+
+.last-step { display: block; }
+.sero-head { display: flex; justify-content: space-between; align-items: flex-start; }
+.sero-mini { width: 62px; margin: -4px -2px -20px 0; }
+.sero-mini svg { display: block; width: 100%; }
+.sero-verdict { font-size: 20px; font-weight: 700; margin: 0 0 4px; }
+.sero-verdict span { color: var(--sero); margin-right: 8px; }
+.sero-card .sub { margin-top: 0; }
+.sero-card .statgrid { margin-top: 12px; }
+.sero-card .sero-foot { margin: 12px 0 0; }
+.enter .sero-line { stroke-dasharray: 1; animation: drawLine 1.1s var(--ease-out) both .15s; }
+@keyframes drawLine { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.enter .sero-dot { animation: dotIn .5s ease-out both .3s; }
+@keyframes dotIn { from { opacity: 0; } }

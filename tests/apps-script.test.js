@@ -48,6 +48,8 @@ module.exports = async function appsScript() {
   check('a stale write (another phone saved first) is refused as a conflict', post({ key, ver: 0, rows: [head] }).conflict === true);
   check('shrinking the log removes the extra rows', post({ key, ver: 1, rows: [head] }).ok && get({ key }).rows.length === 1);
   check('an empty write is refused', !post({ key, ver: 2, rows: [] }).ok);
+  post({ key, ver: 2, rows: [head, ['s1', '2026-01-05T08:12:00-05:00', '2026-01-05', '08:12', 'Mon', 'Seroma left', 0, 'Swelling 0 of 4: None (no swelling)']] });
+  check('a seroma row fits the same columns, and level 0 is kept', get({ key }).rows[1].slice(5).join('|') === 'Seroma left|0|Swelling 0 of 4: None (no swelling)');
   G.newConnectionLink();
   check('a new connection link cancels the old one', !get({ key }).ok && g.count() === 1 && g.logged().includes('connection link'));
 };
