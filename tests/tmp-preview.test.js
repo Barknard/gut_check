@@ -1,0 +1,54 @@
+const { chromium, devices } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), { execSync } = require('child_process');
+const { check, ROOT } = require('./helpers'), { fakeSheet } = require('./e2e.test.js');
+const wait = ms => new Promise(r => setTimeout(r, ms)), J = JSON.stringify;
+const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const serve = st => new Promise(res => { const s = http.createServer((q, r) => { let p = new URL(q.url, 'http://x').pathname; if (p.endsWith('/')) p += 'index.html'; const f = path.join(st.root, p);
+  if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': T[path.extname(f)] || 'text/plain', 'Cache-Control': 'no-cache' }); fs.createReadStream(f).pipe(r); }); s.listen(0, 'localhost', () => res({ s, url: `http://localhost:${s.address().port}/` })); });
+const E = p => p.evaluate(() => JSON.parse(localStorage.getItem('gl.snapshot') || '[]'));
+const poke = async p => { await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await wait(2500); };
+module.exports = async () => {
+  const OLD = '/tmp/v19', C = '2ebea19'; const full = execSync('git ls-remote origin refs/heads/main', { cwd: ROOT }).toString().split('\t')[0];
+  execSync(`git fetch -q --depth=1 origin ${full} && git worktree add -f ${OLD} ${full}`, { cwd: ROOT }); check('main is still version 19', full.startsWith(C));
+  const b = await chromium.launch(), errs = [];
+  const A = { root: OLD }, B = { root: OLD }, sa = await serve(A), sb = await serve(B), sheet = fakeSheet();
+  sheet.key = 'ab12'.repeat(16); sheet.rows = [['id','timestamp','date','time','weekday','event','bristol_type','bristol_description']];
+  const open = async s => { const c = await b.newContext({ ...devices['Pixel 7'] }), p = await c.newPage(); p.setDefaultTimeout(8000); await c.addInitScript('delete window.showSaveFilePicker; delete window.showOpenFilePicker;'); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); await sheet.route(p);
+    await p.goto(`${s.url}#gsheet=${encodeURIComponent('https://script.google.com/macros/s/TEST/exec')}&key=${sheet.key}`); await wait(1800); await p.click('[data-s=done] .big-go'); await wait(400); await p.evaluate(() => navigator.serviceWorker.ready); return [c, p]; };
+  console.log('Real version 19 to 20');
+  const [ca, a] = await open(sa), [cb, o] = await open(sb);
+  await a.click('.act-poop'); await a.click('.b-opt[data-b="4"]'); await wait(1300); await a.click('.act-vomit'); await a.click('.act-sero'); await a.click('.s-btn[data-side=seromaL][data-level="2"]'); await wait(2500); await poke(o);
+  const before = J(await E(a)); check('version 19 is really running on both', /19/.test(await a.textContent('#appVer')) && !(await a.$('.b-add')) && JSON.parse(before).length === 3 && (await E(o)).length === 3);
+  A.root = ROOT; await a.goto('about:blank'); await a.goto(sa.url); await wait(2500);
+  check('reopening gives version 20 with every version 19 entry identical', /20/.test(await a.textContent('#appVer')) && !!(await a.$('.b-add')) && J(await E(a)) === before);
+  const v = sheet.ver; await poke(a); check('and it does not rewrite the Sheet for nothing', sheet.ver === v);
+  await a.click('.act-poop'); await a.click('.b-row[data-b="4"] .b-add'); await a.click('.b-row[data-b="6"] .b-add'); await a.click('#pickSave'); await wait(3500);
+  const row = () => sheet.rows.find(r => /4 \+ 6/.test(r[7]) || r[0] === (row.id || '')); row.id = row()[0]; const mine = async p => (await E(p)).find(e => e.id === row.id);
+  await poke(o); check('the version 19 phone reads the mix as one poop, type 6', J(Object.keys(await mine(o))) === '["id","ts","ev","b"]' && (await mine(o)).b === 6 && (await E(o)).filter(e => e.ev === 'poop').length === 2);
+  await o.click('[data-tab=history]'); check('and shows it without trouble', /Type 6/.test(await o.textContent('#historyList'))); await o.click('[data-tab=trends]'); await o.click('[data-tab=home]');
+  await o.click('.act-gasx'); await wait(2800); console.log('  after the version 19 phone saves, the row reads:', row().slice(5).join(' | '));
+  check('the version 19 phone trims the row in the Sheet, nothing else', String(row()[6]) === '6' && !/4 \+ 6/.test(row()[7]) && sheet.rows.length === 6);
+  await poke(a); check('the version 20 phone puts the types back and has the new Gas-X', /^Types 4 \+ 6/.test(row()[7]) && (await E(a)).length === 5 && J((await mine(a)).bs) === '[4,6]');
+  sheet.down = true; await o.click('[data-tab=history]'); await o.click(`.row[data-id="${row.id}"] .row-main`); await o.fill('#editWhen', '2026-01-03T07:05'); await o.click('#editSave'); await wait(1800);
+  B.root = ROOT; await o.goto('about:blank'); await o.goto(sb.url); await wait(2000); sheet.down = false; await poke(o); await poke(a);
+  check('updated with a time change still waiting: the new time and both types survive on both phones', J((await mine(o)).bs) === '[4,6]' && J((await mine(a)).bs) === '[4,6]' && (await mine(a)).ts === (await mine(o)).ts && /07:05/.test(row()[3]) && /^Types 4/.test(row()[7]));
+  await ca.setOffline(true); await a.reload(); await wait(1000); check('version 20 opens offline after the update', !!(await a.$('.b-add')) && (await E(a)).length === 5);
+  A.root = OLD; await ca.setOffline(false); await a.goto('about:blank'); await a.goto(sa.url); await wait(2500); check('even going back to version 19, the log opens', /19/.test(await a.textContent('#appVer')) && (await E(a)).length === 5);
+  check('no page errors', !errs.length, errs.join(' | '));
+  console.log('Pictures');
+  const now = Date.now(), at = (k, h) => new Date(now - k * 864e5).setHours(h, 0, 0, 0), list = [];
+  const mixes = { 11: [2, 4], 7: [5, 6], 4: [4, 6], 2: [2, 4, 7], 1: [4, 6] };
+  for (let k = 13; k >= 1; k--) { const m = mixes[k]; list.push(m ? { id: 'p' + k, ts: at(k, 9), ev: 'poop', b: { 11: 4, 7: 6, 4: 6, 2: 4, 1: 6 }[k], bs: m } : { id: 'p' + k, ts: at(k, 9), ev: 'poop', b: 3 + k % 4 }); if (k % 2) list.push({ id: 'r' + k, ts: at(k, 16), ev: 'poop', b: 4 + k % 3 }); if (k % 3 === 0) list.push({ id: 'i' + k, ts: at(k, 11), ev: 'imodium', b: null }); }
+  const sv = await serve({ root: ROOT });
+  for (const [name, vp] of [['regular', { width: 412, height: 839 }], ['small', { width: 320, height: 640 }]]) {
+    const c = await b.newContext({ viewport: vp, deviceScaleFactor: name === 'regular' ? 2 : 1.5, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), p = await c.newPage(); p.setDefaultTimeout(8000);
+    await p.goto(sv.url); await p.evaluate(l => { localStorage.setItem('gl.snapshot', JSON.stringify(l)); localStorage.setItem('gl.outbox', '{}'); localStorage.setItem('gl.seen', 'true'); }, list.sort((x, y) => x.ts - y.ts)); await p.reload(); await wait(1500);
+    const shot = async (n, o = {}) => { const s = (await p.screenshot({ type: 'jpeg', quality: 62, ...o })).toString('base64'); for (let i = 0; i < s.length; i += 6000) console.log(`IMG ${name}-${n} ${s.slice(i, i + 6000)}`); };
+    await p.tap('.act-poop'); await wait(1800); await shot('picker', { fullPage: true });
+    await p.tap('.b-row[data-b="4"] .b-add'); await p.tap('.b-opt[data-b="6"]'); await wait(1500); await shot('mix'); await shot('mixfull', { fullPage: true });
+    await p.tap('#pickSave'); await wait(450); await shot('saving'); await wait(1500); await shot('after');
+    await p.tap('.act-poop'); await wait(800); await p.tap('.b-opt[data-b="4"]'); await wait(1500); await shot('single'); await p.tap('#toastMore'); await wait(1300); await shot('addtype', { fullPage: true }); await p.tap('#pickCancel');
+    await p.tap('[data-tab=history]'); await wait(1500); await shot('history'); await p.tap('.row[data-id=p2] .row-main'); await wait(900); await shot('edit'); await p.tap('#editCancel');
+    await p.tap('[data-tab=trends]'); await wait(1600); await shot('details', { fullPage: true, clip: { x: 0, y: 0, width: vp.width, height: 1500 } });
+  }
+  await b.close(); [sa.s, sb.s, sv.s].forEach(s => { s.closeAllConnections(); s.close(); });
+};
