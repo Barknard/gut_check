@@ -18,7 +18,7 @@
 <link rel="icon" href="favicon-32.png?v=2" type="image/png" sizes="32x32">
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=2">
-<link rel="stylesheet" href="styles.css?v=19">
+<link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body>
 <div class="app">
@@ -55,7 +55,8 @@
 
       <div class="picker" id="picker" hidden>
         <div class="picker-head">
-          <h2>What did it look like?</h2>
+          <h2 id="pickTitle">What did it look like?</h2>
+          <p class="pick-hint" id="pickHint" aria-live="polite"></p>
           <div class="when" id="when" role="radiogroup" aria-label="When">
             <button type="button" class="chip is-on" data-ago="0">Now</button>
             <button type="button" class="chip" data-ago="15">15m ago</button>
@@ -64,6 +65,7 @@
           </div>
         </div>
         <div class="bristol-grid" id="bristolGrid"></div>
+        <div class="pick-bar" id="pickBar" hidden><button class="wz-next primary-next" id="pickSave" type="button"></button></div>
         <button class="ghost wide" id="pickCancel" type="button">Cancel</button>
       </div>
 
@@ -118,7 +120,7 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden>
-  <span id="toastText"></span><button type="button" id="toastUndo">Undo</button>
+  <span id="toastText"></span><span class="toast-keys"><button type="button" id="toastMore" hidden>Add type</button><button type="button" id="toastUndo">Undo</button></span>
 </div>
 <div class="tip" id="tip" hidden></div>
 
@@ -127,7 +129,7 @@
   <form method="dialog" class="dlg">
     <h2 id="editTitle">Edit entry</h2>
     <label>When<input type="datetime-local" id="editWhen" required></label>
-    <label id="editTypeWrap">Bristol type<select id="editType"></select></label>
+    <div class="edit-types" id="editTypeWrap"><span id="editTypeLabel">Bristol type <small>one or more</small></span><div id="editType" role="group" aria-labelledby="editTypeLabel"></div></div>
     <label id="editSideWrap">Side<select id="editSide"></select></label>
     <label id="editLevelWrap">Swelling<select id="editLevel"></select></label>
     <div class="dlg-row">
@@ -155,7 +157,7 @@
         <button type="button" class="ghost" id="expCsv">Download CSV</button>
         <label class="ghost filebtn">Import file…<input type="file" id="impFile" accept=".csv,.txt,.tsv,.xlsx,.xls,text/csv,text/plain"></label>
       </div>
-      <p class="hint">Import reads Excel, CSV or text files with a date/time column and an event column (Poop, Vomit, Imodium, Gas-X, Seroma left or Seroma right). A Bristol type column is optional. Nothing is overwritten and duplicates are skipped.</p>
+      <p class="hint">Import reads Excel, CSV or text files with a date/time column and an event column (Poop, Vomit, Imodium, Gas-X, Seroma left or Seroma right). A Bristol type column is optional, and can hold several, like 4, 6. Nothing is overwritten and duplicates are skipped.</p>
       <span id="setNote" class="set-msg"></span>
     </fieldset>
     <fieldset class="danger-zone">
@@ -375,6 +377,6 @@
   </form>
 </dialog>
 
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

@@ -177,4 +177,4 @@ module.exports = async function e2e() {
     await browser.close(); srv.close();
   }
 };
-module.exports.fakeSheet = fakeSheet; // shared with seroma.test.js
+module.exports.fakeSheet = fakeSheet; // shared with seroma.test.js and mix.test.js
