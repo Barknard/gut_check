@@ -1,7 +1,7 @@
 {
   "name": "gut-check",
   "private": true,
-  "description": "A tiny phone-first tracker for poops (Bristol scale), vomiting, Imodium and Gas-X.",
+  "description": "A tiny phone-first tracker for poops (Bristol scale), vomiting, Imodium, Gas-X and seroma swelling.",
   "license": "MIT",
   "scripts": {
     "test": "node tests/run.js",

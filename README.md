@@ -1,10 +1,12 @@
 # Gut Check
 
-A tiny, phone-first tracker for bowel movements (Bristol stool scale 1–7), **vomiting**, **Imodium** and **Gas-X**.
+A tiny, phone-first tracker for bowel movements (Bristol stool scale 1–7), **vomiting**, **Imodium**, **Gas-X** and **seroma swelling** (left and right).
 
-- **Log tab:** three KPIs (poops/day, average stool type, time between poops) and four big buttons.
+- **Log tab:** three KPIs (poops/day, average stool type, time between poops) and five big buttons.
   Tap **Poop** to pick a Bristol type (with a "15m / 30m / 1h ago" option), or tap Vomit or a medicine to log it instantly.
   Every log shows an **Undo** toast.
+  Tap **Seroma**, then a level on the left or right side: 0 None, 1 Slight (can feel it, can't see it), 2 Small (can just see it), 3 Medium (easy to see), 4 Large (very full or tight).
+  This is the app's own plain scale, not a medical one. Left and right are the person's own, drawn as in a mirror.
 - **History tab:** every entry, grouped by day. Tap a row to change its time or type; tap the trash icon twice to delete it (with Undo).
 - **Did you know?** After a week of logging, the Log tab shows the most statistically significant pattern in all the data. Examples: "Stools are firmer in the 24 hours after Imodium: average type 2.8 vs 6.2", or that vomiting is more common on days with a certain medicine.
   - Each candidate pattern gets a proper test: Mann-Whitney U, Welch t, Fisher exact, chi-square, or a regression slope.
@@ -15,6 +17,7 @@ A tiny, phone-first tracker for bowel movements (Bristol stool scale 1–7), **v
   - **Reset app (like new)** makes the phone forget everything: entries, backups, where it saves, and that it has been opened before. It then reloads and shows the setup again. A tick box also empties the Google Sheet / file first; if that fails, nothing is reset.
 - **Details tab:** pattern sentences (e.g. *"After Imodium, the next poop typically comes 3h 50m later"*), plus charts for
   poops per day with medicine doses, stool type over time, type mix, medicine timing (before / during / after a poop),
+  seroma per side (bigger, smaller or about the same: the first days logged in the period against the last, up to 3 each, half a level or more counts as a change),
   vomiting (how often, and how often it follows Imodium or Gas-X), time of day, and weekly averages.
 
 No build step and no server. It's plain HTML, CSS and JS served by GitHub Pages.
@@ -40,7 +43,7 @@ All copies use the same columns:
 |---|---|---|---|---|---|---|---|
 | mwl…| 2026-11-18T08:12:00-05:00 | 2026-11-18 | 08:12 | Wed | Poop | 4 | Like a sausage or snake, smooth and soft |
 
-`event` is one of `Poop`, `Vomit`, `Imodium`, `Gas-X`. Entries logged before the rename say `MiraLAX` in old files and are read as Imodium.
+`event` is one of `Poop`, `Vomit`, `Imodium`, `Gas-X`, `Seroma left`, `Seroma right`. For seroma rows, `bristol_type` holds the swelling level (0 to 4) and `bristol_description` says so in words, e.g. `Swelling 2 of 4: Small (can just see it)`. The columns didn't change, so Sheets and scripts set up earlier keep working as they are. Entries logged before the rename say `MiraLAX` in old files and are read as Imodium.
 
 ## Setup
 
@@ -102,6 +105,7 @@ The end-to-end tests simulate Google and the phone's file picker. They cover:
 - first visit, logging, undo and delete;
 - Google Sheet setup, two phones saving at once, going offline and coming back;
 - the phone file, "Did you know?", Excel export and re-import, and Reset;
+- seroma: both sides, trends, two phones, old logs opened by the new version;
 - full storage, reduce motion, and opening with no internet;
 - that no page has script errors or security-policy violations.
 

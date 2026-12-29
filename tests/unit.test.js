@@ -25,6 +25,17 @@ module.exports = async function unit() {
   check('no spread, different means → extremely significant', ST.welch([1, 1, 1, 1], [3, 3, 3, 3]) < 1e-9);
   check('no spread, same means → p = 1', ST.welch([2, 2, 2], [2, 2, 2]) === 1);
 
+  console.log('Seroma trend');
+  const app = src.slice(src.indexOf('function seroTrend'), src.indexOf('/* ---------- end seroma trend'));
+  const seroTrend = eval(`(() => { const startOfDay = ts => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }; ${app}; return seroTrend; })()`);
+  const T0 = new Date(2026, 0, 1, 9).getTime(), log = levels => levels.flatMap((v, i) => [].concat(v).map((b, j) => ({ ts: T0 + i * 864e5 + j * 36e5, b }))); // one item per day, a list for several that day
+  const dir = levels => seroTrend(log(levels)).dir;
+  check('going down reads as smaller, going up as bigger', dir([4, 4, 3, 3, 2, 2, 1]) === 'smaller' && dir([1, 1, 2, 3, 3, 4]) === 'bigger');
+  check('no change, or less than half a level, reads as about the same', dir([2, 2, 2, 2]) === 'same' && dir([2, 2, 2, 2, 2, 3]) === 'same');
+  check('reaching level 0 counts', dir([2, 1, 0, 0]) === 'smaller' && seroTrend(log([1, 0])).to === 0);
+  check('one day of entries gives no trend yet', dir([[1, 3, 4]]) === null && dir([]) === null);
+  check('a day with many entries counts as one day', seroTrend(log([[4, 4, 4, 4, 0], 2])).from === 3.2);
+
   console.log('Release');
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const v = sw.match(/const VERSION = '(\w+)'/)[1];

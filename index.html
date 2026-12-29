@@ -18,7 +18,7 @@
 <link rel="icon" href="favicon-32.png?v=2" type="image/png" sizes="32x32">
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=2">
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
 <div class="app">
@@ -48,6 +48,7 @@
         <button class="act act-vomit" data-act="vomit" type="button"><span class="act-ico" data-icon="vomit"></span><span class="act-label">Vomit</span></button>
         <button class="act act-imod" data-act="imodium" type="button"><span class="act-ico" data-icon="imodium"></span><span class="act-label">Imodium</span></button>
         <button class="act act-gasx" data-act="gasx" type="button"><span class="act-ico" data-icon="gasx"></span><span class="act-label">Gas-X</span></button>
+        <button class="act act-sero" data-act="seroma" type="button"><span class="act-ico" data-icon="seroma"></span><span class="act-label">Seroma<small>left or right</small></span></button>
       </div>
 
       <div class="banner" id="banner" role="alert" hidden></div>
@@ -66,6 +67,25 @@
         <button class="ghost wide" id="pickCancel" type="button">Cancel</button>
       </div>
 
+      <div class="picker" id="seroPicker" hidden>
+        <div class="picker-head">
+          <h2>How swollen is it?</h2>
+          <div class="when" role="radiogroup" aria-label="When">
+            <button type="button" class="chip is-on" data-ago="0">Now</button>
+            <button type="button" class="chip" data-ago="15">15m ago</button>
+            <button type="button" class="chip" data-ago="30">30m ago</button>
+            <button type="button" class="chip" data-ago="60">1h ago</button>
+          </div>
+        </div>
+        <div class="sero-top">
+          <div class="sero-side" data-side="seromaL"><b>Your left</b><small></small></div>
+          <div class="sero-body" id="seroBody"></div>
+          <div class="sero-side" data-side="seromaR"><b>Your right</b><small></small></div>
+        </div>
+        <div class="sero-grid" id="seroGrid"></div>
+        <button class="ghost wide" id="seroCancel" type="button">Cancel</button>
+      </div>
+
       <div class="recent" id="recent"></div>
       <div class="dyk" id="dyk" hidden></div>
     </section>
@@ -78,6 +98,7 @@
         <button class="chip" data-f="vomit" type="button">Vomit</button>
         <button class="chip" data-f="imodium" type="button">Imodium</button>
         <button class="chip" data-f="gasx" type="button">Gas-X</button>
+        <button class="chip" data-f="seroma" type="button">Seroma</button>
       </div>
       <div id="historyList"></div>
     </section>
@@ -107,6 +128,8 @@
     <h2 id="editTitle">Edit entry</h2>
     <label>When<input type="datetime-local" id="editWhen" required></label>
     <label id="editTypeWrap">Bristol type<select id="editType"></select></label>
+    <label id="editSideWrap">Side<select id="editSide"></select></label>
+    <label id="editLevelWrap">Swelling<select id="editLevel"></select></label>
     <div class="dlg-row">
       <button type="button" class="danger" id="editDelete">Delete</button>
       <span class="grow"></span>
@@ -132,7 +155,7 @@
         <button type="button" class="ghost" id="expCsv">Download CSV</button>
         <label class="ghost filebtn">Import file…<input type="file" id="impFile" accept=".csv,.txt,.tsv,.xlsx,.xls,text/csv,text/plain"></label>
       </div>
-      <p class="hint">Import reads Excel, CSV or text files with a date/time column and an event column (Poop, Vomit, Imodium or Gas-X). A Bristol type column is optional. Nothing is overwritten and duplicates are skipped.</p>
+      <p class="hint">Import reads Excel, CSV or text files with a date/time column and an event column (Poop, Vomit, Imodium, Gas-X, Seroma left or Seroma right). A Bristol type column is optional. Nothing is overwritten and duplicates are skipped.</p>
       <span id="setNote" class="set-msg"></span>
     </fieldset>
     <fieldset class="danger-zone">
@@ -352,6 +375,6 @@
   </form>
 </dialog>
 
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

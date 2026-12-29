@@ -1,4 +1,4 @@
-/* Gut Check: a tiny tracker for bowel movements, vomiting, Imodium and Gas-X.
+/* Gut Check: a tiny tracker for bowel movements, vomiting, Imodium, Gas-X and seroma swelling.
  * Data lives in a CSV file in a GitHub repo (Excel opens it directly).
  * Writes go through the GitHub Contents API with a token kept on the device.
  * Every change is queued locally first, so taps never get lost offline. */
@@ -25,10 +25,24 @@ const EV = {
   vomit:   { label: 'Vomit',   csv: 'Vomit',   color: 'var(--vomit)', hex: '#e3cf5a' },
   imodium: { label: 'Imodium', csv: 'Imodium', color: 'var(--imod)', hex: '#3987e5' },
   gasx:    { label: 'Gas-X',   csv: 'Gas-X',   color: 'var(--gasx)', hex: '#199e70' },
+  seromaL: { label: 'Seroma left',  csv: 'Seroma left',  color: 'var(--sero)', hex: '#c77ddb', side: 'Left' },
+  seromaR: { label: 'Seroma right', csv: 'Seroma right', color: 'var(--sero)', hex: '#c77ddb', side: 'Right' },
 };
+// Seroma swelling: each side is its own event, and `b` holds the level, 0 to 4 (0 is a real answer: no swelling).
+const SIDES = ['seromaL', 'seromaR'];
+const isSero = e => SIDES.includes(e.ev);
+const gutOnly = list => list.filter(e => !isSero(e)); // poop and medicine statistics never look at seroma entries
+const LEVELS = [
+  { name: 'None',   desc: 'No swelling' },
+  { name: 'Slight', desc: 'Can feel it, can’t see it' },
+  { name: 'Small',  desc: 'Can just see it' },
+  { name: 'Medium', desc: 'Easy to see' },
+  { name: 'Large',  desc: 'Very full or tight' },
+];
+const hasLevel = e => isSero(e) && LEVELS[e.b] !== undefined;
 const MEDS = ['imodium', 'gasx'];
 const STRIP = [['vomit', 'V'], ['imodium', 'Im'], ['gasx', 'Gx']]; // event rows under the charts
-const EMOJI = { poop: '💩', vomit: '🤢', imodium: '💊', gasx: '🫧' };
+const EMOJI = { poop: '💩', vomit: '🤢', imodium: '💊', gasx: '🫧', seromaL: '💧', seromaR: '💧' };
 // vomit shares the chart with 3 other hues, so it is always drawn as a diamond (never color alone)
 const mark = (ev, cx, cy, r, attrs = '') => ev === 'vomit'
   ? `<path d="M${cx} ${cy-r*1.25} l${r*1.25} ${r*1.25} l-${r*1.25} ${r*1.25} l-${r*1.25} -${r*1.25} z" fill="${EV[ev].color}" ${attrs}/>`
@@ -115,7 +129,26 @@ const BICON = [null,
     <path class="wave" d="M18 36 q5 -3 10 0 t10 0 M44 37 q5 -3 10 0 t10 0" stroke="#c8995f" stroke-width="2" fill="none" stroke-linecap="round"/>
     ${[[22,10],[40,4],[58,12]].map(([x,y], k) => `<path class="drop" style="--k:${k}" d="M${x} ${y} c-4 6 -5 10 0 11 c5 -1 4 -5 0 -11 z" fill="#a0743f"/>`).join('')}</svg>`,
 ];
-const iconFor = e => e.ev === 'poop' && e.b ? BICON[e.b] : ICON[e.ev];
+// Seroma art. The body is a plain outline seen as in a mirror, so HER left is on the left of the screen.
+// A drop on a side grows with its level (an empty one means none); `null` leaves that side blank.
+const DROP = 'M22 3 C14 15 7 22 7 31 a15 15 0 0 0 30 0 C37 22 30 15 22 3 Z';
+const SPOT = [.5, .52, .68, .86, 1.05]; // size of the drop at each level
+const spot = (side, cx, b) => `<g class="spot" data-side="${side}" transform="translate(${cx} 54)"><g class="spot-in" style="--s:${b == null ? 0 : SPOT[b]}">
+    <path d="${DROP}" transform="translate(-22 -26)" fill="${b === 0 ? 'none' : '#c77ddb'}" stroke="#e6b8f2" stroke-width="${b === 0 ? 5 : 2.5}" stroke-linejoin="round"/></g>
+    <circle class="spot-ring" r="22" fill="none" stroke="#e6b8f2" stroke-width="2" opacity="0"/></g>`;
+const body = (l, r) => `<svg viewBox="0 0 120 90" aria-hidden="true">
+    <path class="body-line" d="M49 3 C49 14 48 19 39 22 C25 26 15 30 12 45 L7 88 H113 L108 45 C105 30 95 26 81 22 C72 19 71 14 71 3" fill="#3a3a36" stroke="#dfe3e8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M25 58 C28 68 28 78 27 88 M95 58 C92 68 92 78 93 88 M41 29 C47 33 53 33 57 31 M79 29 C73 33 67 33 63 31" fill="none" stroke="#8d96a1" stroke-width="2.4" stroke-linecap="round"/>
+    ${spot('seromaL', 43, l)}${spot('seromaR', 77, r)}</svg>`;
+const bodyFor = e => body(e.ev === 'seromaL' ? e.b : null, e.ev === 'seromaR' ? e.b : null);
+// a drop that fills up: empty for none, full for large
+const DROP_TOP = [0, 37, 30, 22, 9];
+const LICON = LEVELS.map((_, i) => `<svg viewBox="0 0 44 48" aria-hidden="true"><clipPath id="drop${i}"><path d="${DROP}"/></clipPath>
+    <path d="${DROP}" fill="#2c2c29"/>
+    ${i ? `<g clip-path="url(#drop${i})"><g class="water" style="--k:${i}"><path d="M-8 ${DROP_TOP[i]} q7.5 -4 15 0 t15 0 t15 0 t15 0 V60 H-8 Z" fill="#c77ddb"/><path class="wave" d="M-8 ${DROP_TOP[i]} q7.5 -4 15 0 t15 0 t15 0 t15 0" fill="none" stroke="#f0d3f7" stroke-width="2"/></g></g>` : ''}
+    <path d="${DROP}" fill="none" stroke="#e6b8f2" stroke-width="2.6" stroke-linejoin="round"/></svg>`);
+ICON.seroma = body(3, 2);
+const iconFor = e => e.ev === 'poop' && e.b ? BICON[e.b] : isSero(e) ? bodyFor(e) : ICON[e.ev];
 
 /* ---------- storage ----------
  * `local` is the whole log as this phone knows it. It is always kept in browser storage, with a
@@ -196,7 +229,13 @@ function isoLocal(ts) {
 }
 const CSV_HEAD = ['id', 'timestamp', 'date', 'time', 'weekday', 'event', 'bristol_type', 'bristol_description'];
 const toRows = list => list.map(e => [e.id, isoLocal(e.ts), dayKey(e.ts), hm(e.ts),
-  new Date(e.ts).toLocaleDateString('en-US', { weekday: 'short' }), EV[e.ev].csv, e.b || '', e.b ? BRISTOL[e.b].desc : '']);
+  new Date(e.ts).toLocaleDateString('en-US', { weekday: 'short' }), EV[e.ev].csv, e.b ?? '', describe(e)]);
+// The columns are the same as before seroma was added, so an existing Google Sheet and its script keep working
+// as they are: for seroma rows the "bristol_type" column holds the swelling level and the description says so.
+function describe(e) {
+  if (isSero(e)) return hasLevel(e) ? `Swelling ${e.b} of 4: ${LEVELS[e.b].name} (${LEVELS[e.b].desc.toLowerCase().replace('’', "'")})` : '';
+  return e.b ? BRISTOL[e.b].desc : '';
+}
 const csvCell = v => { v = String(v ?? ''); return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
 const toCSV = list => [CSV_HEAD, ...toRows(list)].map(r => r.map(csvCell).join(',')).join('\n') + '\n';
 
@@ -218,6 +257,7 @@ function parseDelimited(text) {
 }
 function evFrom(s) {
   s = String(s || '').toLowerCase();
+  if (/serom|swell/.test(s)) return /\bleft\b/.test(s) ? 'seromaL' : /\bright\b/.test(s) ? 'seromaR' : null;
   if (/vomit|throw|puk|emesis|🤮|🤢/.test(s)) return 'vomit';
   if (/imod|loper|mira|lax|peg|polyeth/.test(s)) return 'imodium'; // older logs said MiraLAX for this button
   if (/gas|simeth/.test(s)) return 'gasx';
@@ -231,7 +271,7 @@ function rowsToEntries(rows) {
   const iId = head.indexOf('id'), iTs = col('timestamp', 'datetime', 'date/time', 'when');
   const iDate = col('date', 'day'), iTime = col('time', 'hour');
   const iEv = col('event', 'type of', 'what', 'item', 'kind', 'entry');
-  const iB = col('bristol', 'stool type', 'scale');
+  const iB = col('bristol', 'stool type', 'scale'), iDesc = col('description');
   const out = [];
   for (const r of rows.slice(1)) {
     let ts = NaN;
@@ -243,6 +283,12 @@ function rowsToEntries(rows) {
     }
     const ev = evFrom(iEv >= 0 ? r[iEv] : r.join(' '));
     if (isNaN(ts) || !ev) continue;
+    if (SIDES.includes(ev)) { // level from its column, or else from "Swelling 2 of 4"
+      const cell = iB >= 0 ? String(r[iB] ?? '').trim() : '', said = iDesc >= 0 ? String(r[iDesc] ?? '').match(/\b([0-4]) of 4\b/) : null;
+      const lv = /^[0-4](\.0+)?$/.test(cell) ? parseInt(cell, 10) : said ? +said[1] : null;
+      out.push({ id: iId >= 0 && r[iId] ? String(r[iId]).trim() : newId() + out.length, ts, ev, b: lv });
+      continue;
+    }
     const b = ev === 'poop' && iB >= 0 ? parseInt(String(r[iB]).replace(/\D/g, ''), 10) : NaN;
     out.push({ id: iId >= 0 && r[iId] ? String(r[iId]).trim() : newId() + out.length, ts, ev, b: b >= 1 && b <= 7 ? b : null });
   }
@@ -296,7 +342,7 @@ function commitMsg(ops) {
   if (!ops.length) return 'Gut Check: copy entries from this phone';
   if (ops.length > 1) return `Gut Check: ${ops.length} changes`;
   const o = ops[0];
-  if (o.op === 'add') return `Log ${EV[o.e.ev].label}${o.e.b ? ` (type ${o.e.b})` : ''} ${dayKey(o.e.ts)} ${hm(o.e.ts)}`;
+  if (o.op === 'add') return `Log ${EV[o.e.ev].label}${hasLevel(o.e) ? ` (${o.e.b} of 4)` : o.e.b ? ` (type ${o.e.b})` : ''} ${dayKey(o.e.ts)} ${hm(o.e.ts)}`;
   return o.op === 'del' ? 'Remove an entry' : 'Edit an entry';
 }
 
@@ -400,7 +446,7 @@ function parseConnLink(text) {
   if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) return null; // only ever send the log to Google Apps Script
   return { url, key: k[1] };
 }
-const same = (a, b) => Math.floor(a.ts / 1000) === Math.floor(b.ts / 1000) && a.ev === b.ev && (a.b || null) === (b.b || null);
+const same = (a, b) => Math.floor(a.ts / 1000) === Math.floor(b.ts / 1000) && a.ev === b.ev && (a.b ?? null) === (b.b ?? null); // level 0 is not the same as no level
 const byTs = m => [...m.values()].sort((a, b) => a.ts - b.ts);
 
 async function syncTarget(t) {
@@ -528,6 +574,7 @@ function countUp(el, from, to, dec) {
   requestAnimationFrame(tick);
 }
 function renderKpis(list) {
+  list = gutOnly(list);
   const now = Date.now(), cur = windowStats(list, now - 7 * DAY, now), prev = windowStats(list, now - 14 * DAY, now - 7 * DAY);
   const lastPoop = [...list].reverse().find(e => e.ev === 'poop');
   const hasPrev = list.length && list[0].ts < now - 8 * DAY;
@@ -549,6 +596,11 @@ function renderRecent(list) {
   const last = ev => [...list].reverse().find(e => e.ev === ev);
   $('#recent').innerHTML = `<h3>Last time</h3><div class="lasts">${Object.keys(EV).map(ev => {
     const e = last(ev);
+    if (SIDES.includes(ev)) { // a side shows up here once it has been logged
+      if (!e) return '';
+      const step = seroStep(list, ev);
+      return `<div class="last"><b>${ago(e.ts)}</b>${EV[ev].label}${hasLevel(e) ? ` · ${e.b} ${LEVELS[e.b].name}` : ''}${step ? `<span class="last-step">${step.icon} ${step.than}</span>` : ''}</div>`;
+    }
     return `<div class="last"><b>${e ? ago(e.ts) : '–'}</b>${EV[ev].label}${e && e.b ? ` · type ${e.b}` : ''}</div>`;
   }).join('')}</div>`;
 }
@@ -556,7 +608,7 @@ function renderRecent(list) {
 /* ---------- rendering: history ---------- */
 let armedDelete = null;
 function renderHistory(list) {
-  const items = list.filter(e => ui.hf === 'all' || e.ev === ui.hf).reverse();
+  const items = list.filter(e => ui.hf === 'all' || (ui.hf === 'seroma' ? isSero(e) : e.ev === ui.hf)).reverse();
   if (!items.length) { $('#historyList').innerHTML = `<div class="empty">Nothing logged yet.<br>Tap a button on the Log tab to start.</div>`; return; }
   const groups = new Map();
   for (const e of items) { const k = dayKey(e.ts); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
@@ -565,8 +617,8 @@ function renderHistory(list) {
     return `<div class="day"><div class="day-head"><span>${fmtDay(g[0].ts)}</span><span>${p} poop${p === 1 ? '' : 's'}</span></div><div class="rows">${g.map(e => `
       <div class="row" data-id="${esc(e.id)}">
         <span class="row-ico">${iconFor(e)}</span>
-        <span class="row-main"><div class="row-title">${EV[e.ev].label}${e.b ? ` · Type ${e.b}` : ''}</div>
-          ${e.b ? `<div class="row-sub">${BRISTOL[e.b].name} · ${BRISTOL[e.b].group}</div>` : ''}</span>
+        <span class="row-main"><div class="row-title">${EV[e.ev].label}${isSero(e) ? (hasLevel(e) ? ` · ${e.b} of 4` : '') : e.b ? ` · Type ${e.b}` : ''}</div>
+          ${isSero(e) ? `<div class="row-sub">${hasLevel(e) ? `${LEVELS[e.b].name} · ${LEVELS[e.b].desc}` : 'No level recorded'}</div>` : e.b ? `<div class="row-sub">${BRISTOL[e.b].name} · ${BRISTOL[e.b].group}</div>` : ''}</span>
         <button class="row-time" data-edit type="button" aria-label="Edit">${fmtTime(e.ts)}</button>
         <button class="row-del" data-del type="button" aria-label="Delete entry"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Z"/></svg></button>
       </div>`).join('')}</div></div>`;
@@ -744,9 +796,69 @@ function insights(list, from, to, cur, timing) {
   return out;
 }
 
+/* ---------- seroma: is each side getting bigger or smaller? ----------
+ * The first days logged in the period are compared with the last ones (up to 3 days each, one average
+ * per day so a day with many entries doesn't count more). Half a level or more counts as a change. */
+function seroTrend(items) {
+  const days = new Map();
+  for (const e of items) { const k = startOfDay(e.ts); if (!days.has(k)) days.set(k, []); days.get(k).push(e.b); }
+  const avg = [...days].sort((a, b) => a[0] - b[0]).map(([ts, v]) => ({ ts, v: mean(v) }));
+  if (avg.length < 2) return { avg, dir: null };
+  const k = Math.min(3, Math.floor(avg.length / 2));
+  const from = mean(avg.slice(0, k).map(d => d.v)), to = mean(avg.slice(-k).map(d => d.v)), d = to - from;
+  return { avg, k, from, to, dir: d >= .5 ? 'bigger' : d <= -.5 ? 'smaller' : 'same' };
+}
+/* ---------- end seroma trend ---------- */
+const DIR = {
+  bigger:  { icon: '▲', than: 'bigger than the time before',  title: 'Getting bigger' },
+  smaller: { icon: '▼', than: 'smaller than the time before', title: 'Getting smaller' },
+  same:    { icon: '=', than: 'same as the time before',      title: 'About the same' },
+};
+// the newest entry against the one before it
+function seroStep(list, ev) {
+  const v = list.filter(e => e.ev === ev && hasLevel(e)).slice(-2);
+  return v.length < 2 ? null : DIR[v[1].b > v[0].b ? 'bigger' : v[1].b < v[0].b ? 'smaller' : 'same'];
+}
+const shortDay = ts => new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
+function chartSeroma(items, avg, from, to, side) {
+  const W = 340, L = 48, R = 10, T = 8, H = 124, span = Math.max(to - from, DAY);
+  const x = ts => L + ((Math.max(ts, from) - from) / span) * (W - L - R), y = v => T + ((4 - v) / 4) * H;
+  let s = svgOpen(W, T + H + 20, `${side} side swelling over time, from 0 none to 4 large`);
+  LEVELS.forEach((l, i) => s += `<line x1="${L}" x2="${W-R}" y1="${y(i)}" y2="${y(i)}" stroke="var(--grid)"/><text x="${L-7}" y="${y(i)+3}" text-anchor="end">${i} ${l.name}</text>`);
+  s += `<text x="${L}" y="${T+H+16}">${shortDay(from)}</text><text x="${W-R}" y="${T+H+16}" text-anchor="end">${shortDay(to)}</text>`;
+  // the line joins the daily averages, each placed at the middle of that day's entries
+  const at = d => { const v = items.filter(e => startOfDay(e.ts) === d.ts); return x(mean(v.map(e => e.ts))); };
+  if (avg.length > 1) s += `<path d="M${avg.map(d => `${at(d).toFixed(1)} ${y(d.v).toFixed(1)}`).join(' L')}" fill="none" stroke="var(--sero)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" class="sero-line" pathLength="1"/>`;
+  for (const e of items) { const cx = x(e.ts).toFixed(1), cy = y(e.b);
+    s += `<circle class="sero-dot" cx="${cx}" cy="${cy}" r="4.5" fill="var(--sero)" stroke="var(--surface)" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="11" fill="transparent" data-tip="${esc(`${fmtDay(e.ts)} ${fmtTime(e.ts)}\n${side}: ${e.b} ${LEVELS[e.b].name}`)}"/>`; }
+  return s + '</svg>';
+}
+function seromaCards(list) {
+  const now = Date.now(), r = ui.range, both = SIDES.map(ev => list.filter(e => e.ev === ev && hasLevel(e)));
+  const shown = SIDES.filter((_, i) => both[i].length);
+  if (!shown.length) return '';
+  // both sides share one time axis, so they can be compared
+  const from = r ? startOfDay(addDays(now, -(r - 1))) : startOfDay(Math.min(...both.flat().map(e => e.ts)));
+  return shown.map((ev, i) => {
+    const all = both[SIDES.indexOf(ev)], items = all.filter(e => e.ts >= from && e.ts <= now), side = EV[ev].side, last = all[all.length - 1], step = seroStep(list, ev);
+    const head = `<div class="card sero-card" data-side="${side}"><div class="sero-head"><h3>Seroma · ${side}</h3><span class="sero-mini">${bodyFor(last)}</span></div>`;
+    const foot = i === shown.length - 1 ? `<p class="sub sero-foot">Each dot is one entry. This shows what was logged and isn't a diagnosis. Worth showing her surgeon.</p>` : '';
+    const newest = `<div class="stat"><b>${last.b} ${LEVELS[last.b].name}</b><span>latest, ${ago(last.ts)}${step ? `<br>${step.icon} ${step.than}` : ''}</span></div>`;
+    if (!items.length) return `${head}<p class="sub">None logged in this period.</p><div class="statgrid">${newest}</div>${foot}</div>`;
+    const t = seroTrend(items), d = t.dir && DIR[t.dir], top = items.reduce((a, e) => e.b >= a.b ? e : a);
+    const span = k => k === 1 ? 'day' : `${k} days`;
+    return `${head}
+      <div class="sero-verdict" data-dir="${t.dir || 'none'}">${d ? `<span aria-hidden="true">${d.icon}</span>${d.title}` : 'No trend yet'}</div>
+      <p class="sub">${d ? `Average ${t.from.toFixed(1)} on the first ${span(t.k)} logged, ${t.to.toFixed(1)} on the last ${span(t.k)}.` : 'Log this side on another day to see if it is changing.'}</p>
+      ${chartSeroma(items, t.avg, from, now, side)}
+      <div class="statgrid">${newest}<div class="stat"><b>${top.b} ${LEVELS[top.b].name}</b><span>highest in this period, ${shortDay(top.ts)}</span></div></div>${foot}</div>`;
+  }).join('');
+}
+
 function renderTrends(list) {
-  const el = $('#trends');
-  if (!list.length) { el.innerHTML = `<div class="empty">Trends appear once a few entries are logged.</div>`; return; }
+  const el = $('#trends'), sero = seromaCards(list);
+  list = gutOnly(list);
+  if (!list.length) { el.innerHTML = sero || `<div class="empty">Trends appear once a few entries are logged.</div>`; return; }
   const now = Date.now(), r = ui.range;
   const from = r ? startOfDay(addDays(now, -(r - 1))) : startOfDay(list[0].ts), to = now;
   const inR = list.filter(e => e.ts >= from && e.ts <= to), poops = inR.filter(e => e.ev === 'poop');
@@ -765,7 +877,7 @@ function renderTrends(list) {
   const wk = weeks(list);
   const pct = (c, n) => n ? Math.round(c / n * 100) : 0;
 
-  el.innerHTML = `
+  el.innerHTML = `${sero}
   ${ins.length ? `<div class="card"><h3>Patterns</h3><ul class="insights">${ins.map(([i, t]) => `<li><span>${i}</span><span>${esc(t)}</span></li>`).join('')}</ul></div>` : ''}
 
   <div class="card"><h3>Poops per day</h3><p class="sub">Bars are poops. Marks underneath are vomiting (◆) and medicine doses (●) that day.</p>
@@ -843,20 +955,41 @@ const delOne = e => { queue({ op: 'del', id: e.id }); toast('Entry deleted', () 
 function log(ev, b = null, ts = Date.now()) {
   const e = { id: newId(), ts: Math.floor(ts / 1000) * 1000, ev, b };
   queue({ op: 'add', e }); buzz();
-  const btn = $(`.act[data-act="${ev}"]`); btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
+  const btn = $(`.act[data-act="${SIDES.includes(ev) ? 'seroma' : ev}"]`); btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
   if (motionOK()) { const f = document.createElement('span'); f.className = 'float-ok'; f.textContent = '✓'; btn.appendChild(f); setTimeout(() => f.remove(), 950); }
-  toast(ev === 'poop' ? `💩 Type ${b} logged${ts < Date.now() - MIN ? ` at ${fmtTime(ts)}` : ''}` : `${EMOJI[ev]} ${EV[ev].label} logged at ${fmtTime(ts)}`, () => queue({ op: 'del', id: e.id }));
+  toast(SIDES.includes(ev) ? `💧 ${EV[ev].side}: ${b} ${LEVELS[b].name} logged${ts < Date.now() - MIN ? ` at ${fmtTime(ts)}` : ''}` : ev === 'poop' ? `💩 Type ${b} logged${ts < Date.now() - MIN ? ` at ${fmtTime(ts)}` : ''}` : `${EMOJI[ev]} ${EV[ev].label} logged at ${fmtTime(ts)}`, () => queue({ op: 'del', id: e.id }));
 }
 let pickAgo = 0;
-function openPicker() {
-  pickAgo = 0; $$('#when .chip').forEach(c => c.classList.toggle('is-on', c.dataset.ago === '0'));
-  if (motionOK()) $$('.b-opt').forEach((o, i) => { o.style.setProperty('--d', `${120 + i * 70}ms`); o.style.removeProperty('--h'); plop(o); });
-  $('#actions').hidden = true; $('#recent').hidden = true; $('#kpis').hidden = true; $('#dyk').classList.add('picking'); $('#banner').classList.add('picking'); $('#picker').hidden = false; scrollTo(0, 0); buzz();
+function openPicker(id = 'picker') {
+  pickAgo = 0; $$('.when .chip').forEach(c => c.classList.toggle('is-on', c.dataset.ago === '0'));
+  if (id === 'seroPicker') markLastLevels();
+  else if (motionOK()) $$('.b-opt').forEach((o, i) => { o.style.setProperty('--d', `${120 + i * 70}ms`); o.style.removeProperty('--h'); plop(o); });
+  $('#actions').hidden = true; $('#recent').hidden = true; $('#kpis').hidden = true; $('#dyk').classList.add('picking'); $('#banner').classList.add('picking'); $(`#${id}`).hidden = false; scrollTo(0, 0); buzz();
+}
+function drawSpot(ev, b) { // in the picker, so the drop swells or shrinks from where it was
+  const g = $(`#seroBody .spot[data-side="${ev}"] .spot-in`);
+  g.style.setProperty('--s', b == null ? 0 : SPOT[b]);
+  g.firstElementChild.setAttribute('fill', b === 0 ? 'none' : '#c77ddb');
+}
+// shows what was picked last time on each side, so today's can be judged against it
+function markLastLevels() {
+  const list = entries();
+  for (const ev of SIDES) {
+    const last = list.filter(e => e.ev === ev && hasLevel(e)).pop();
+    $(`.sero-side[data-side="${ev}"] small`).textContent = last ? `Last: ${last.b} ${LEVELS[last.b].name}, ${ago(last.ts)}` : 'Not logged yet';
+    drawSpot(ev, last ? last.b : null);
+    $$(`.s-btn[data-side="${ev}"]`).forEach(b => {
+      const on = !!last && last.b === +b.dataset.level;
+      b.querySelector('small').textContent = on ? 'last time' : '';
+      b.classList.toggle('is-last', on);
+      b.setAttribute('aria-label', `Your ${EV[ev].side.toLowerCase()}, ${b.dataset.level} ${LEVELS[b.dataset.level].name}${on ? ', same as last time' : ''}`);
+    });
+  }
 }
 // restart the consistency-based "plop" on one Bristol choice
 function plop(el) { el.classList.remove('plop'); void el.offsetWidth; el.classList.add('plop'); }
 let pickBusy = false;
-function closePicker() { $('#actions').hidden = false; $('#recent').hidden = false; $('#kpis').hidden = false; $('#dyk').classList.remove('picking'); $('#banner').classList.remove('picking'); $('#picker').hidden = true; }
+function closePicker() { $('#actions').hidden = false; $('#recent').hidden = false; $('#kpis').hidden = false; $('#dyk').classList.remove('picking'); $('#banner').classList.remove('picking'); $('#picker').hidden = true; $('#seroPicker').hidden = true; }
 
 /* ---------- edit dialog ---------- */
 let editing = null;
@@ -864,10 +997,12 @@ const toLocalInput = ts => `${dayKey(ts)}T${hm(ts)}`;
 function openEdit(id) {
   const e = entries().find(x => x.id === id); if (!e) return;
   editing = e;
-  $('#editTitle').textContent = `Edit ${EV[e.ev].label}`;
+  $('#editTitle').textContent = `Edit ${isSero(e) ? 'Seroma' : EV[e.ev].label}`;
   $('#editWhen').value = toLocalInput(e.ts);
   $('#editTypeWrap').hidden = e.ev !== 'poop';
-  $('#editType').value = e.b || '';
+  $('#editType').value = e.ev === 'poop' && e.b || '';
+  $('#editSideWrap').hidden = $('#editLevelWrap').hidden = !isSero(e);
+  if (isSero(e)) { $('#editSide').value = e.ev; $('#editLevel').value = hasLevel(e) ? e.b : ''; }
   $('#editDlg').showModal();
 }
 
@@ -995,6 +1130,7 @@ const ST = (() => {
 })();
 
 function didYouKnow(list) {
+  list = gutOnly(list);
   if (!list.length || Date.now() - list[0].ts < 7 * DAY) return null;
   const first = startOfDay(list[0].ts), today = startOfDay(Date.now());
   const days = []; // complete days only
@@ -1224,11 +1360,17 @@ function init() {
       <span class="b-ico">${BICON[i+1]}</span>
       <span><span class="b-title">Type ${i+1}<span class="b-group">${b.group}</span></span><span class="b-desc">${b.desc}</span></span>
     </button>`).join('');
+  const sBtn = (ev, i) => `<button class="s-btn" type="button" data-side="${ev}" data-level="${i}">${EV[ev].side}<small></small></button>`;
+  $('#seroBody').innerHTML = body(null, null);
+  $('#seroGrid').innerHTML = LEVELS.map((l, i) => `
+    <div class="s-row" style="--d:${i * 60}ms">${sBtn('seromaL', i)}<span class="s-mid"><span class="s-ico">${LICON[i]}</span><span class="s-text"><b>${i} ${l.name}</b><small>${l.desc}</small></span></span>${sBtn('seromaR', i)}</div>`).join('');
+  $('#editSide').innerHTML = SIDES.map(ev => `<option value="${ev}">${EV[ev].side}</option>`).join('');
+  $('#editLevel').innerHTML = LEVELS.map((l, i) => `<option value="${i}">${i} ${l.name}: ${l.desc}</option>`).join('');
   $('#editType').innerHTML = BRISTOL.slice(1).map((b, i) => `<option value="${i+1}">Type ${i+1}: ${b.name}</option>`).join('');
 
   $$('.tab').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   $$('.act').forEach(b => {
-    b.onclick = () => b.dataset.act === 'poop' ? openPicker() : log(b.dataset.act);
+    b.onclick = () => b.dataset.act === 'poop' ? openPicker() : b.dataset.act === 'seroma' ? openPicker('seroPicker') : log(b.dataset.act);
     b.addEventListener('pointerdown', e => {
       if (!motionOK()) return;
       const r = b.getBoundingClientRect(), d = document.createElement('span');
@@ -1247,8 +1389,19 @@ function init() {
     b.style.setProperty('--d', '0ms'); b.style.setProperty('--h', '-70px'); plop(b);
     setTimeout(() => { pickBusy = false; $('#bristolGrid').classList.remove('chosen'); b.classList.remove('is-chosen'); closePicker(); }, n === 6 ? 1150 : 950);
   };
-  $('#when').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; pickAgo = +c.dataset.ago; $$('#when .chip').forEach(x => x.classList.toggle('is-on', x === c)); };
-  $('#pickCancel').onclick = closePicker;
+  $('#seroGrid').onclick = e => {
+    const b = e.target.closest('.s-btn'); if (!b || pickBusy) return;
+    const ev = b.dataset.side, lv = +b.dataset.level;
+    log(ev, lv, Date.now() - pickAgo * MIN); // saved straight away; the swell on the outline is just for show
+    if (!motionOK()) return closePicker();
+    pickBusy = true;
+    const g = $(`#seroBody .spot[data-side="${ev}"]`);
+    $('#seroGrid').classList.add('chosen'); b.classList.add('is-chosen'); g.classList.add('is-chosen');
+    drawSpot(ev, lv);
+    setTimeout(() => { pickBusy = false; $('#seroGrid').classList.remove('chosen'); b.classList.remove('is-chosen'); g.classList.remove('is-chosen'); closePicker(); }, 950);
+  };
+  $$('.when').forEach(w => w.onclick = e => { const c = e.target.closest('.chip'); if (!c) return; pickAgo = +c.dataset.ago; w.querySelectorAll('.chip').forEach(x => x.classList.toggle('is-on', x === c)); });
+  $('#pickCancel').onclick = $('#seroCancel').onclick = closePicker;
   $('#toastUndo').onclick = () => { const f = undoFn; undoFn = null; $('#toast').hidden = true; if (f) { f(); toast('Undone'); } };
 
   $('#histFilter').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; ui.hf = c.dataset.f; save(K.ui, ui); $$('#histFilter .chip').forEach(x => x.classList.toggle('is-on', x === c)); render(); };
@@ -1275,6 +1428,7 @@ function init() {
     const ts = new Date($('#editWhen').value).getTime();
     if (!editing || isNaN(ts)) return;
     const patch = { ts }; if (editing.ev === 'poop') patch.b = +$('#editType').value || null;
+    if (isSero(editing)) { patch.ev = $('#editSide').value; const lv = $('#editLevel').value; patch.b = lv === '' ? null : +lv; }
     queue({ op: 'edit', id: editing.id, patch }); toast('Saved');
   };
 
@@ -1310,7 +1464,7 @@ function init() {
     const all = entries(); if (!all.length) return note('There is nothing to delete.');
     const n = ev => all.filter(e => e.ev === ev).length;
     const places = ['this phone', ...targets().map(t => t === 'file' ? `<b>${esc(cfg.fileName)}</b>` : t === 'gsheet' ? 'the <b>Google Sheet</b>' : `<b>${esc(cfg.repo)}</b> on GitHub`)];
-    $('#resetText').innerHTML = `This deletes all <b>${all.length}</b> entries (${n('poop')} poop, ${n('vomit')} vomit, ${n('imodium')} Imodium, ${n('gasx')} Gas-X) from ${places.join(' and ')}. Settings are kept.`;
+    $('#resetText').innerHTML = `This deletes all <b>${all.length}</b> entries (${n('poop')} poop, ${n('vomit')} vomit, ${n('imodium')} Imodium, ${n('gasx')} Gas-X, ${n('seromaL') + n('seromaR')} seroma) from ${places.join(' and ')}. Settings are kept.`;
     $('#resetDlg').showModal();
   };
   $('#resetBackup').onclick = async () => { try { download(`gut-check-backup-${dayKey(Date.now())}.xlsx`, await xlsxBlob(entries())); } catch { download(`gut-check-backup-${dayKey(Date.now())}.csv`, new Blob([toCSV(entries())], { type: 'text/csv' })); } save(K.copy, Date.now()); };
